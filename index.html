@@ -283,7 +283,7 @@ function noteTiming(line) {
 }
 const hms = d => d.toTimeString().slice(0, 8);   // Apps Script は起動直後に時間がかかることがあるため、長めに待つ
 // 読み込みだけの操作。通信の失敗時は1回だけ自動でやり直す（書き込みは二重登録を避けるため、やり直さない）
-const READ_ACTIONS = ['curriculumText', 'home', 'dayRoster', 'candidates', 'transferDates', 'availability', 'ledgerOf', 'adminOverview', 'adminStudents', 'previewHome', 'integrity', 'enrollOptions', 'planMove', 'planEnroll', 'planWithdraw'];
+const READ_ACTIONS = ['curriculumText', 'home', 'dayRoster', 'candidates', 'transferDates', 'availability', 'ledgerOf', 'adminOverview', 'adminStudents', 'previewHome', 'integrity', 'enrollOptions', 'planMove', 'planEnroll', 'planWithdraw', 'planDropSlot'];
 async function api(action, params = {}) {
   if (MOCK) return mockApi(action, params);
   const body = { action, params, idToken };
@@ -913,6 +913,7 @@ async function renderAdminStudent(studentId) {
     let html = `<div class="adm">${esc(st.name)}さんの台帳（保護者へのLINE通知は送られません）</div>`;
     const slotText = (st.slots || []).map(x => `${x.dow} ${x.time}${x.from ? `（${x.from}から）` : ''}`).join('、') || '未登録';
     html += `<div class="group">${(st.slots || []).length ? `<button class="cell" id="goMove"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span><span class="cv">移動</span><i class="chev"></i></button>` : `<div class="cell static"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span></div>`}`;
+    if ((st.slots || []).length > 1 && !st.leaving) html += `<button class="cell" id="goDrop"><span class="ct"><b>コマを減らす</b><small>2コマ→1コマなど</small></span><i class="chev"></i></button>`;
     html += st.leaving ? `<div class="cell static"><span class="ct"><b>${esc(st.leaving)}で退会予定</b></span></div></div>` : `<button class="cell" id="goLeave"><span class="ct"><b>退会の手続き</b></span><i class="chev"></i></button></div>`;
     html += `<h2><span>振替待ち</span>${open.length ? `<span>${open.length}件</span>` : ''}</h2>`;
     html += `<div class="list">${open.length ? open.map(r => ticket(r)).join('') : `<div class="empty">振替待ちはありません</div>`}</div>`;
@@ -922,6 +923,7 @@ async function renderAdminStudent(studentId) {
     document.getElementById('goAbs').onclick = () => renderAbsence();
     const gm = document.getElementById('goMove'); if (gm) gm.onclick = () => renderMoveSlot(studentId);
     const gl = document.getElementById('goLeave'); if (gl) gl.onclick = () => renderWithdraw(studentId);
+    const gd = document.getElementById('goDrop'); if (gd) gd.onclick = () => renderDropSlot(studentId);
     $view.querySelectorAll('[data-act]').forEach(b => b.onclick = () => onTicketAction(b.dataset.act, b.dataset.id));
   } catch (e) { fail(e); renderAdminHome(); }
 }
@@ -1577,6 +1579,41 @@ function renderWithdraw(studentId) {
   }
 }
 
+// ---------- 通常のコマを減らす（管理者） ----------
+function renderDropSlot(studentId) {
+  enter('dropSlot', () => renderDropSlot(studentId));
+  const st = S.adminStudents.find(s => s.id === studentId) || { name: '', slots: [] };
+  const today = isoLocal(new Date());
+  $view.innerHTML = `<div class="adm">${esc(st.name)}さんのコマを減らす</div>
+    <label class="f" for="dsSlot">やめるコマ</label><select id="dsSlot">${(st.slots || []).map(x => `<option value="${esc(x.dow)}|${esc(x.time)}">${esc(x.dow)} ${esc(x.time)}</option>`).join('')}</select>
+    <label class="f" for="dsLast">このコマの最終授業日（この日までは出席）</label><input type="date" id="dsLast" value="${today}">
+    <div id="dsPlan" class="slotarea" style="min-height:0"></div>
+    <div class="dock"><button class="btn primary" id="dsGo">確認する</button></div>`;
+  const $plan = document.getElementById('dsPlan'), $go = document.getElementById('dsGo'), $last = document.getElementById('dsLast'), $slot = document.getElementById('dsSlot');
+  const params = () => { const [dow, time] = $slot.value.split('|'); return { studentId, dow, time, last: $last.value }; };
+  let planned = null;
+  const reset = () => { planned = null; $plan.innerHTML = ''; $go.textContent = '確認する'; $go.disabled = false; };
+  $last.addEventListener('input', reset); $slot.addEventListener('change', reset);
+  $go.onclick = async () => {
+    if (planned) {
+      const p = planned;
+      return confirmSheet('通常のコマを減らします', `${p.name}さん：${p.slot} を${p.last}の授業までにします（残り ${p.rest}）\n時間割から ${p.cellCount}か所外します。`, 'コマを減らす', async () => {
+        const r = await api('applyDropSlot', params());
+        if (r.code !== 'OK') { planned = null; show(r.plan); throw new Error('手続きできませんでした。内容を確認してください'); }
+        toast(`${p.name}さんの ${p.slot} を外しました`);
+        S.admin = await api('home'); S.adminStudents = S.admin.students || [];
+        goBack();
+      }, { cancel: true });
+    }
+    $go.disabled = true; $plan.innerHTML = `<div class="loading">台帳と時間割を確認しています…</div>`;
+    try { show(await api('planDropSlot', params())); } catch (e) { $plan.innerHTML = `<div class="empty">${esc(messageFor(e.message))}</div>`; $go.disabled = false; }
+  };
+  function show(p) {
+    const ok = drawPlan($plan, p, `${esc(p.name)}さん／${esc(p.slot)} を${esc(p.last)}の授業まで／残り ${esc(p.rest || 'なし')}／時間割から ${p.cellCount}か所外します`);
+    planned = ok ? p : null; $go.disabled = !ok; $go.textContent = ok ? 'このコマを減らす' : '止める理由を解消してください';
+  }
+}
+
 // ---------- 確認パネル ----------
 function confirmSheet(title, text, okLabel, onOk, opts = {}) {
   if (S.preview) { okLabel = 'プレビューのため送信できません'; onOk = null; }
@@ -1734,6 +1771,10 @@ function mockAdmin(action, p) {
   if (action === 'planWithdraw' || action === 'applyWithdraw') {
     const plan = { ok: true, blockers: [], warnings: ['振替されていない欠席が 1件 残ります（退会後は振替できません）'], name: '山田次郎', last: fmtJa(p.last), cellCount: 6, sheets: ['時間割（原本）', '2026年10月'] };
     return wait(action === 'planWithdraw' ? plan : { code: 'OK', plan });
+  }
+  if (action === 'planDropSlot' || action === 'applyDropSlot') {
+    const plan = { ok: true, blockers: [], warnings: [], name: '鈴木一郎', slot: `${p.dow} ${p.time}`, last: fmtJa(p.last), rest: p.time === '16:00' ? '火 17:00' : '火 16:00', cellCount: 8, sheets: ['時間割（原本）', '2026年12月'] };
+    return wait(action === 'planDropSlot' ? plan : { code: 'OK', plan });
   }
   if (action === 'planMove' || action === 'applyMove') {
     const plan = { ok: p.toDow !== '日', blockers: p.toDow === '日' ? ['10/18(日) ' + p.toTime + '：満員です（空きセルがありません）'] : [], warnings: ['時間割（原本）の2週目は確認済みです（モック）'],
