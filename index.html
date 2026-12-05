@@ -552,7 +552,7 @@ function tourSteps() {
   const hasDone = S.ledger.some(r => r.studentId === S.cur && r.status === '振替済');
   const cs = curCourses();
   const curText = cs.length > 1
-    ? `${sib ? '選んでいるお子さまが' : ''}受講しているコースの学習内容を確認できます。一覧の画面のいちばん上で「${COURSE_NAME.CA}」と「${COURSE_NAME.EG}」を切り替えられます。`
+    ? `受講しているコースの学習内容を確認できます。一覧の画面のいちばん上で「${COURSE_NAME.CA}」と「${COURSE_NAME.EG}」を切り替えられます。`
     : cs[0] === 'EG'
       ? `${COURSE_NAME.EG}の各回の構文と単語を確認できます。`
       : `${COURSE_NAME.CA}の全30ステージの学習内容を確認できます。授業報告に書かれた番号（例：8-3）で探すこともできます。`;
