@@ -36,6 +36,7 @@
     display:flex;align-items:center;gap:10px;padding:10px 16px;min-height:52px;border-bottom:1px solid var(--line)}
   header h1{margin:0;font-size:16px;font-weight:700}
   header .who{margin-left:auto;font-size:13px;color:var(--sub)}
+  header .help{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700;color:var(--accent);cursor:pointer}
   header .back{border:0;background:none;padding:8px 8px 8px 0;font-size:15px;font-weight:700;color:var(--accent);cursor:pointer}
   main{padding:16px 16px 120px;flex:1}
 
@@ -166,6 +167,22 @@
   .warn{margin-top:12px;padding:12px 14px;border-radius:var(--r-s);background:var(--notice-tint);color:var(--notice);font-size:13px}
 
   /* ===== 確認パネル・通知 ===== */
+  /* ===== 使い方（順にハイライト） ===== */
+  .tour{position:fixed;inset:0;z-index:20}
+  .tour .dim{position:fixed;background:rgba(20,22,30,.62);transition:all .28s ease}
+  .tour .hole{position:fixed;border-radius:var(--r);border:2px solid #fff;transition:all .28s ease;pointer-events:none}
+  .tour .hole.none{display:none}
+  .tour .tip{position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;padding:16px 18px 14px;border-radius:var(--r);background:var(--surface);box-shadow:0 10px 30px rgba(0,0,0,.25);transition:top .28s ease}
+  .tour .tip .st{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:.04em}
+  .tour .tip h3{margin:4px 0 6px;font-size:17px}
+  .tour .tip p{margin:0;font-size:14px;line-height:1.7;color:var(--ink)}
+  .tour .tip .row2{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .tour .tip .dots{flex:1;display:flex;gap:5px}
+  .tour .tip .dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+  .tour .tip .dots i.on{background:var(--accent);width:16px;border-radius:3px}
+  .tour .tip .skip{border:0;background:none;color:var(--sub);font-size:13px;padding:8px 4px;cursor:pointer}
+  .tour .tip .btn{padding:9px 18px}
+  @media (prefers-reduced-motion: reduce){.tour .hole,.tour .tip{transition:none}}
   .sheet{position:fixed;inset:0;z-index:10;background:rgba(20,22,30,.4);display:flex;align-items:flex-end;justify-content:center}
   .sheet .card{width:100%;max-width:560px;background:var(--surface);border-radius:20px 20px 0 0;padding:24px 20px calc(16px + env(safe-area-inset-bottom,0px))}
   .sheet h3{margin:0 0 8px;font-size:18px;font-weight:700}
@@ -236,6 +253,11 @@
   .lesson .sh{margin-top:6px;font-size:12.5px;color:var(--sub)}
   .lesson p{margin:6px 0 0;font-size:14px;line-height:1.8}
   .pager{display:flex;justify-content:space-between;gap:10px;margin-top:20px}
+  .egs .lh b{font-size:16px}
+  .egs p{color:var(--sub)}
+  .words{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px;border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+  .words span{padding:3px 10px;border-radius:999px;background:var(--muted);font-size:14px}
+  .seg.course{margin-bottom:12px}
   .pager .btn{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   dl.gloss{margin:12px 0 0;display:flex;flex-direction:column;gap:10px}
   dl.gloss > div{padding:14px 16px;border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
@@ -247,7 +269,7 @@
 <body>
 <div id="app">
   <div id="mockbar" class="mock" hidden>モック表示中：LINEに接続していません。データは架空です。</div>
-  <header><button class="back" id="back" hidden aria-label="前の画面に戻る">‹ 戻る</button><h1>欠席・振替</h1><span class="who" id="who"></span></header>
+  <header><button class="back" id="back" hidden aria-label="前の画面に戻る">‹ 戻る</button><h1>欠席・振替</h1><span class="who" id="who"></span><button class="help" id="helpBtn" hidden aria-label="使い方を見る">？ 使い方</button></header>
   <main id="view"><div class="loading">読み込み中…</div></main>
 </div>
 <div id="toast" role="status"></div>
@@ -283,7 +305,7 @@ function noteTiming(line) {
 }
 const hms = d => d.toTimeString().slice(0, 8);   // Apps Script は起動直後に時間がかかることがあるため、長めに待つ
 // 読み込みだけの操作。通信の失敗時は1回だけ自動でやり直す（書き込みは二重登録を避けるため、やり直さない）
-const READ_ACTIONS = ['curriculumText', 'home', 'dayRoster', 'candidates', 'transferDates', 'availability', 'ledgerOf', 'adminOverview', 'adminStudents', 'previewHome', 'integrity', 'enrollOptions', 'planMove', 'planEnroll', 'planWithdraw', 'planDropSlot'];
+const READ_ACTIONS = ['curriculumText', 'egCurriculum', 'home', 'dayRoster', 'candidates', 'transferDates', 'availability', 'ledgerOf', 'adminOverview', 'adminStudents', 'previewHome', 'integrity', 'enrollOptions', 'planMove', 'planEnroll', 'planWithdraw', 'planDropSlot'];
 async function api(action, params = {}) {
   if (MOCK) return mockApi(action, params);
   const body = { action, params, idToken };
@@ -363,7 +385,8 @@ let ignorePop = false;     // 画面上の「戻る」に伴う popstate を無�
 function setRoot(name, redraw) {
   NAV.length = 0;
   CURRENT = { name, redraw };
-  $back.hidden = !S.preview;   // プレビュー中はホームから管理者メニューへ戻れるようにする
+  $back.hidden = !S.preview;
+  document.getElementById('helpBtn').hidden = true;   // プレビュー中はホームから管理者メニューへ戻れるようにする
 }
 /** サブ画面に入る。同じ画面が履歴にあればそこまで巻き戻す */
 function enter(name, redraw) {
@@ -375,6 +398,7 @@ function enter(name, redraw) {
   }
   CURRENT = { name, redraw };
   $back.hidden = false;
+  document.getElementById('helpBtn').hidden = true;
 }
 /** 一つ前の画面に戻る */
 function goBack() {
@@ -458,14 +482,163 @@ function renderHome() {
   if (done.length) {
     html += `<h2><span>振替が決まっている欠席</span><span>${done.length}件</span></h2><div class="list">${done.map(r => ticket(r)).join('')}</div>`;
   }
-  html += `<h2>カリキュラム</h2><div class="group"><button class="cell" id="goCur"><span class="ct"><b>カリキュラム一覧</b><small>全30ステージの学習内容</small></span><i class="chev"></i></button></div>`;
+  const cs = curCourses();
+  if (cs.length) html += `<h2>カリキュラム</h2><div class="group"><button class="cell" id="goCur"><span class="ct"><b>カリキュラム一覧</b><small>${esc(cs.map(c => COURSE_NAME[c]).join('・'))}</small></span><i class="chev"></i></button></div>`;
   html += `<div class="dock"><button class="btn primary" id="goAbs">欠席を連絡する</button></div>`;
   $view.innerHTML = html;
-  document.getElementById('goCur').onclick = () => renderCurriculum();
+  const gc = document.getElementById('goCur'); if (gc) gc.onclick = () => renderCurriculum();
+  const hb = document.getElementById('helpBtn'); hb.hidden = !(TOUR_ENABLED && !S.preview); hb.onclick = () => startTour();
 
   $view.querySelectorAll('.tab').forEach(b => b.onclick = () => { S.cur = b.dataset.id; renderHome(); });
   document.getElementById('goAbs').onclick = () => renderAbsence();
   $view.querySelectorAll('[data-act]').forEach(b => b.onclick = () => onTicketAction(b.dataset.act, b.dataset.id));
+  maybeStartTour();
+}
+
+// ---------- 使い方の案内（保護者。順にハイライト） ----------
+// 保護者画面のみ（管理者・プレビューでは出さない）。初回だけ自動で開き、見終わるかスキップしたら端末に記録する（?tour=1 で毎回表示）
+const TOUR_ENABLED = true;
+const TOUR_KEY = 'tourDone.v1';
+let TOUR_AUTO = false;
+function maybeStartTour() {
+  if (!TOUR_ENABLED || S.preview || S.admin || TOUR_AUTO || document.querySelector('.tour')) return;
+  TOUR_AUTO = true;
+  let seen = false;
+  try { seen = localStorage.getItem(TOUR_KEY) === '1'; } catch (e) { /* 保存できない環境では毎回出さない */ seen = true; }
+  if (/[?&]tour=1/.test(location.search)) seen = false;
+  if (!seen) setTimeout(startTour, 400);
+}
+/** 見本の欠席（振替がまだの欠席が無いときに、ホームの一覧へ差し込む） */
+function tourSampleAbsence() {
+  const real = S.ledger.filter(r => r.studentId === S.cur && r.status === '未振替').sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (real) return { r: real, sample: false };
+  const nx = (S.nextLessons[S.cur] || [])[0];
+  const d = new Date(); d.setDate(d.getDate() + 7);
+  return { r: { id: '__sample', studentId: S.cur, dateLabel: nx ? nx.label : fmtJa(isoLocal(d)), time: nx ? nx.time : '10:30', status: '未振替' }, sample: true };
+}
+function tourShowHome(withSample) {
+  renderHome();
+  if (!withSample) return;
+  const a = tourSampleAbsence();
+  if (!a.sample) return;
+  const list = document.querySelector('#view .list');
+  if (list) list.innerHTML = ticket(a.r).replace('<span class="chip open">振替待ち</span>', '<span class="chip open">振替待ち</span><span class="chip" style="background:var(--muted);color:var(--sub)">見本</span>');
+}
+/** 見本の振替画面（実際の画面と同じ部品で描く。押しても何も起きない） */
+function tourShowTransfer() {
+  const a = tourSampleAbsence().r;
+  const st = S.students.find(s => s.id === S.cur) || { name: '' };
+  const sibs = S.students.filter(s => s.id !== S.cur);
+  const dates = [];
+  for (let k = 1; dates.length < 6 && k < 40; k++) { const d = new Date(); d.setDate(d.getDate() + k); if ([0, 2, 6].includes(d.getDay())) dates.push(isoLocal(d)); }
+  const ym = dates[0].slice(0, 7);
+  let html = `<div class="adm">使い方の見本です（ここでは予約されません）</div><h2>${esc(a.dateLabel)} ${esc(a.time)} 欠席の振替先</h2>`;
+  if (sibs.length) html += `<label class="f" for="tAttend">出席する生徒</label><select id="tAttend"><option>${esc(st.name)}（本人）</option>${sibs.map(s => `<option>${esc(s.name)}</option>`).join('')}</select>`;
+  html += `<label class="f">振替する日</label>` + calendarHtml({ start: ym + '-01', end: ym + '-01', dates: dates.filter(x => x.startsWith(ym)) });
+  const slots = [['10:30', 'ok', '空き 2'], ['11:30', 'ok', '空き 1'], ['13:30', 'ng', '満員']];
+  html += `<div class="slotarea"><h2>${esc(fmtJa(dates[0]))} の時限</h2><div class="slots">${slots.map(s => `<button class="slot ${s[1]}" ${s[1] === 'ng' ? 'disabled' : ''} aria-pressed="${s[0] === '10:30'}"><div class="tm">${s[0]}</div><div class="st">${s[2]}</div></button>`).join('')}</div></div>`;
+  html += `<div class="dock"><button class="btn primary" id="tBook">この日時に振り替える</button></div>`;
+  $view.innerHTML = html;
+  const day = $view.querySelector(`.cal .day[data-date="${dates[0]}"]`); if (day) day.setAttribute('aria-pressed', 'true');
+  $view.querySelectorAll('button,select').forEach(b => { b.tabIndex = -1; });
+  window.scrollTo(0, 0);
+}
+/** 手順。el は画面を切り替えたあとに探す（関数）。view は見せる画面：home / sample（見本の欠席つきホーム）/ xfer（見本の振替画面） */
+function tourSteps() {
+  const q = s => () => document.querySelector(s);
+  const sib = S.students.length > 1;
+  const cur = S.students.find(s => s.id === S.cur) || {};
+  const others = S.students.filter(s => s.id !== S.cur).map(s => s.name + 'さん').join('、');
+  const hasDone = S.ledger.some(r => r.studentId === S.cur && r.status === '振替済');
+  const cs = curCourses();
+  const curText = cs.length > 1
+    ? `${sib ? '選んでいるお子さまが' : ''}受講しているコースの学習内容を確認できます。一覧の画面のいちばん上で「${COURSE_NAME.CA}」と「${COURSE_NAME.EG}」を切り替えられます。`
+    : cs[0] === 'EG'
+      ? `${COURSE_NAME.EG}の各回の構文と単語を確認できます。`
+      : `${COURSE_NAME.CA}の全30ステージの学習内容を確認できます。授業報告に書かれた番号（例：8-3）で探すこともできます。`;
+  const pickBtn = q('#view .ticket:not(.done) [data-act=transfer]');
+  const steps = [
+    { title: '欠席・振替の使い方', text: sib
+      ? `この画面で、ごきょうだい（${S.students.map(s => s.name + 'さん').join('、')}）の授業のお休みの連絡と、振替の予約がまとめてできます。主な使い方を順にご案内します（1分ほど）。`
+      : 'この画面で、授業のお休みの連絡と、振替の予約ができます。主な使い方を順にご案内します（1分ほど）。' },
+    sib && { el: q('.tabs'), title: 'お子さまの切り替え', text: 'ここでお子さまを切り替えます。下に出る「次の授業」や欠席の一覧は、ここで選んでいるお子さまのものです。' },
+    { el: () => document.querySelector('.next') || document.querySelector('#view h2'), title: '次の授業', text: sib
+      ? '選んでいるお子さまの次の授業です。振替で出席する授業には「振替」の印が付き、ごきょうだいの欠席分で出席するときは「振替・〇〇の分」と表示されます。'
+      : '次の授業の日時です。振替で出席する授業には「振替」の印が付きます。' },
+    { el: q('#goAbs'), pad: 6, title: '欠席を連絡する', text: sib
+      ? `上で選んでいるお子さま（いまは${cur.name || ''}さん）の欠席として連絡します。ごきょうだいがそろってお休みのときは、お子さまを切り替えて、お一人ずつ連絡してください。`
+      : 'お休みするときはここから。日付を選ぶだけで連絡できます。教室へのお電話は不要です。' },
+    { view: 'sample', el: pickBtn, pad: 6, title: '「振替を入れる」ボタン', text: `連絡した欠席は「振替がまだの欠席」に並びます。${tourSampleAbsence().sample ? '（ここに出ているのは見本です）' : ''}振り替えるときは、その欠席の右にあるこの「振替を入れる」ボタンを押します。期限や回数の制限はありません。` },
+    { view: 'xfer', el: q('#view .cal'), title: '振替する日を選ぶ', text: '押すと、この振替の画面が開きます。カレンダーで押せる日（授業のある日）を選ぶと、その日の時限と空きの数が下に出ます。' },
+    sib && { view: 'xfer', el: q('#tAttend'), pad: 6, title: 'ごきょうだいでの振替', text: `「出席する生徒」を切り替えると、この欠席の分で${others || 'ほかのお子さま'}が出席することもできます。空きが1枠しかない時間は、お一人分だけの予約になります。` },
+    { view: 'xfer', el: q('#view .slots'), above: true, title: '時限を選んで完了', text: '空いている時限を選び、画面下の「この日時に振り替える」を押すと予約できます。満員の時限は選べません。' },
+    hasDone && { el: q('.ticket.done'), title: '変更・取り消し', text: '振替が決まった欠席は、ここで別の日時に「変更」したり、取り消したりできます。' },
+    cs.length && { el: q('#goCur'), title: 'カリキュラム', text: curText },
+    { el: q('#helpBtn'), pad: 4, top: true, title: 'もう一度見たいときは', text: 'この使い方は、画面右上の「？ 使い方」ボタンからいつでも見直せます。' },
+  ];
+  return steps.filter(Boolean);
+}
+function startTour() {
+  const old = document.querySelector('.tour'); if (old) old.remove();
+  const steps = tourSteps();
+  let i = 0, view = 'home';
+  const setView = v => { if (v === view) return; view = v; if (v === 'xfer') tourShowTransfer(); else tourShowHome(v === 'sample'); };
+  const targetOf = s => { const x = typeof s.el === 'function' ? s.el() : s.el; return x && x.isConnected ? x : null; };
+  const el = document.createElement('div'); el.className = 'tour';
+  el.innerHTML = `<div class="dim"></div><div class="dim"></div><div class="dim"></div><div class="dim"></div><div class="hole none"></div><div class="tip" role="dialog" aria-modal="true" aria-live="polite"></div>`;
+  document.body.appendChild(el);
+  const $hole = el.querySelector('.hole'), $tip = el.querySelector('.tip'), $dims = [...el.querySelectorAll('.dim')];
+  // 暗幕4枚で、穴（x,y,w,h）の周りを覆う。穴がなければ1枚で全体を覆う
+  const setDims = (x, y, w, h) => {
+    const W = window.innerWidth, H = window.innerHeight;
+    const box = [[0, 0, W, Math.max(0, y)], [0, y + h, W, Math.max(0, H - y - h)], [0, y, Math.max(0, x), h], [x + w, y, Math.max(0, W - x - w), h]];
+    $dims.forEach((d, k) => Object.assign(d.style, { left: box[k][0] + 'px', top: box[k][1] + 'px', width: box[k][2] + 'px', height: box[k][3] + 'px' }));
+  };
+  const finish = () => {
+    try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* 保存できなくても閉じる */ }
+    el.remove(); if (view !== 'home') renderHome(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place); document.removeEventListener('keydown', onKey);
+  };
+  function place() {
+    const s = steps[i], target = targetOf(s);
+    const vh = window.innerHeight;
+    if (!target) {
+      $hole.className = 'hole none'; setDims(0, window.innerHeight, window.innerWidth, 0);
+      $tip.style.top = Math.max(16, vh / 2 - $tip.offsetHeight / 2) + 'px';
+      return;
+    }
+    const pad = s.pad != null ? s.pad : 8, r = target.getBoundingClientRect();
+    $hole.className = 'hole';
+    Object.assign($hole.style, { left: (r.left - pad) + 'px', top: (r.top - pad) + 'px', width: (r.width + pad * 2) + 'px', height: (r.height + pad * 2) + 'px' });
+    setDims(r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2);
+    // 下に入るなら下、入らなければ上
+    const below = r.bottom + pad + 14, h = $tip.offsetHeight;
+    $tip.style.top = (!s.above && below + h < vh - 8 ? below : Math.max(12, r.top - pad - 14 - h)) + 'px';
+  }
+  function show() {
+    const s = steps[i], last = i === steps.length - 1;
+    setView(s.view || 'home');
+    $tip.innerHTML = `<div class="st">${i + 1} / ${steps.length}</div><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>
+      <div class="row2"><span class="dots">${steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</span>
+      ${last ? '' : '<button class="skip" id="tSkip">スキップ</button>'}${i ? '<button class="btn" id="tPrev">戻る</button>' : ''}<button class="btn primary" id="tNext">${last ? 'はじめる' : '次へ'}</button></div>`;
+    $tip.querySelector('#tNext').onclick = () => { if (last) finish(); else { i++; show(); } };
+    const pv = $tip.querySelector('#tPrev'); if (pv) pv.onclick = () => { i--; show(); };
+    const sk = $tip.querySelector('#tSkip'); if (sk) sk.onclick = finish;
+    const target = targetOf(s);
+    if (target) {
+      const r = target.getBoundingClientRect();
+      if (s.top) window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      else if (r.top < 70 || r.bottom > window.innerHeight - 200) target.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      setTimeout(place, 320);
+    }
+    place();
+    $tip.querySelector('#tNext').focus();
+  }
+  // 使い方の表示中は自分でスクロールさせない（画面の移動は手順ごとに自動で行う）
+  const noScroll = e => e.preventDefault();
+  el.addEventListener('wheel', noScroll, { passive: false }); el.addEventListener('touchmove', noScroll, { passive: false });
+  function onKey(e) { if (e.key === 'Escape') finish(); else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) e.preventDefault(); }
+  window.addEventListener('resize', place); window.addEventListener('scroll', place, { passive: true }); document.addEventListener('keydown', onKey);
+  show();
 }
 
 function ticket(r) {
@@ -914,6 +1087,7 @@ async function renderAdminStudent(studentId) {
     const slotText = (st.slots || []).map(x => `${x.dow} ${x.time}${x.from ? `（${x.from}から）` : ''}`).join('、') || '未登録';
     html += `<div class="group">${(st.slots || []).length ? `<button class="cell" id="goMove"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span><span class="cv">移動</span><i class="chev"></i></button>` : `<div class="cell static"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span></div>`}`;
     if ((st.slots || []).length > 1 && !st.leaving) html += `<button class="cell" id="goDrop"><span class="ct"><b>コマを減らす</b><small>2コマ→1コマなど</small></span><i class="chev"></i></button>`;
+    html += `<div class="cell static"><span class="ct"><b>受講</b><small>${esc((st.courses || []).map(c => COURSE_NAME[c]).join('・') || '未設定（生徒マスタの「受講」列に CA / EG / CA,EG を入れてください）')}</small></span></div>`;
     html += st.leaving ? `<div class="cell static"><span class="ct"><b>${esc(st.leaving)}で退会予定</b></span></div></div>` : `<button class="cell" id="goLeave"><span class="ct"><b>退会の手続き</b></span><i class="chev"></i></button></div>`;
     html += `<h2><span>振替待ち</span>${open.length ? `<span>${open.length}件</span>` : ''}</h2>`;
     html += `<div class="list">${open.length ? open.map(r => ticket(r)).join('') : `<div class="empty">振替待ちはありません</div>`}</div>`;
@@ -1369,13 +1543,27 @@ function curTarget(h) {
 }
 
 /** カリキュラム一覧（1画面目）：検索、章の切り替え、カテゴリごとのステージの一覧 */
+const COURSE_NAME = { CA: 'コードアドベンチャー', EG: 'イングリッシュゲート' };
+/** 見られるコース。管理者は両方、保護者（とプレビュー）は選んでいるお子さまの受講コースだけ。未設定ならどちらも見せない */
+function curCourses() {
+  if (S.admin && !S.preview) return ['CA', 'EG'];
+  const st = S.students.find(s => s.id === S.cur);
+  return ((st && st.courses) || []).filter(c => COURSE_NAME[c]);
+}
 function renderCurriculum() {
   enter('curriculum', renderCurriculum);
+  const courses = curCourses();
+  if (!courses.length) { $view.innerHTML = '<div class="empty">受講コースが登録されていないため、カリキュラムを表示できません。教室にお問い合わせください。</div>'; return; }
+  if (!courses.includes(S.curCourse)) S.curCourse = courses[0];
+  const courseSeg = courses.length > 1 ? `<div class="seg course" role="tablist">${courses.map(c => `<button role="tab" aria-selected="${c === S.curCourse}" data-course="${c}">${COURSE_NAME[c]}</button>`).join('')}</div>` : `<p class="eyebrow">${COURSE_NAME[courses[0]]}</p>`;
+  const bindCourse = () => $view.querySelectorAll('[data-course]').forEach(b => b.onclick = () => { S.curCourse = b.dataset.course; restoring = true; try { renderCurriculum(); } finally { restoring = false; } });
+  if (S.curCourse === 'EG') { renderEgList(courseSeg); bindCourse(); return; }
   loadCurText(() => { if (CURRENT && /^cur/.test(CURRENT.name)) { restoring = true; try { CURRENT.redraw(); } finally { restoring = false; } } });
   const chapIdx = S.curChap || 0;
   let html = S.admin && !S.preview
     ? `<div class="adm">文言はスプレッドシートの「カリキュラム文言」シートで編集できます。<button class="btn small" id="curExport">編集用シートを作る</button></div>`
     : '';
+  html = courseSeg + html;
   html += `<form class="searchbar" id="curF" role="search"><input id="curQ" type="search" value="${esc(S.curQ || '')}" placeholder="授業報告の番号や言葉（例：8-3、検定）" enterkeyhint="search" autocomplete="off" aria-label="カリキュラムを探す"><button class="btn primary" type="submit">探す</button></form>`;
   if (S.curHits && S.curHits.length > 1) {
     html += `<h2><span>${S.curHits.length}件見つかりました</span></h2><div class="group">${S.curHits.map((h, i) => `<button class="cell" data-hit="${i}"><span class="ct"><b>${esc(curLabel(h))}</b></span><i class="chev"></i></button>`).join('')}</div>`;
@@ -1411,6 +1599,7 @@ function renderCurriculum() {
     S.curHits = q.trim() ? hits : null; rerender();
   };
   const ex = document.getElementById('curExport'); if (ex) ex.onclick = () => exportCurText(false);
+  bindCourse();
   $view.querySelectorAll('[data-hit]').forEach(b => b.onclick = () => { const t = curTarget(S.curHits[+b.dataset.hit]); renderCurDetail(t.key, t.mark); });
   $view.querySelectorAll('[data-chap]').forEach(b => b.onclick = () => { S.curChap = +b.dataset.chap; rerender(); });
   $view.querySelectorAll('[data-key]').forEach(b => b.onclick = () => renderCurDetail(b.dataset.key, ''));
@@ -1460,6 +1649,55 @@ function renderCurDetail(key, mark) {
   if (el) el.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0);
 }
 
+// ---------- イングリッシュゲート（EG） ----------
+// 内容はスプレッドシート「EGカリキュラム」から読む（公開リポジトリには置かない）。前回の内容は端末に覚えておく
+let EG = null, EG_STATE = 'none';   // none / loading / done / error
+function loadEg(onChange) {
+  if (EG_STATE === 'loading' || EG_STATE === 'done') return;
+  if (!EG) { try { EG = JSON.parse(localStorage.getItem('egCur') || 'null'); } catch (e) { /* 端末に保存できない環境でも動く */ } }
+  EG_STATE = 'loading';
+  api('egCurriculum').then(rows => {
+    EG_STATE = 'done'; EG = rows || [];
+    try { localStorage.setItem('egCur', JSON.stringify(EG)); } catch (e) { /* 同上 */ }
+    onChange();
+  }).catch(() => { EG_STATE = 'error'; onChange(); });
+}
+function egRedraw() { if (CURRENT && /^(curriculum|egDetail)$/.test(CURRENT.name)) { restoring = true; try { CURRENT.redraw(); } finally { restoring = false; } } }
+function renderEgList(prefix) {
+  loadEg(egRedraw);
+  let html = prefix;
+  if (S.admin && !S.preview) html += `<div class="adm">文言はスプレッドシートの「EGカリキュラム」シートで編集できます（初めて開いたときに自動で作られます）。</div>`;
+  if (!EG || !EG.length) {
+    html += EG_STATE === 'error' ? '<div class="empty">読み込めませんでした。時間をおいて開き直してください。</div>' : '<div class="loading">読み込み中…</div>';
+    $view.innerHTML = html; return;
+  }
+  const groups = [];
+  EG.forEach((r, i) => { const n = r.key.split('-')[0]; let g = groups.find(x => x.n === n); if (!g) groups.push(g = { n, items: [] }); g.items.push({ r, i }); });
+  groups.forEach(g => {
+    html += `<h2 class="cathead"><span>STAGE ${esc(g.n)}</span></h2><div class="group">`;
+    g.items.forEach(({ r, i }) => { html += `<button class="cell" data-eg="${i}"><span class="badge">${esc(r.key)}</span><span class="ct"><b>${esc(r.en[0] || '')}</b>${r.ja[0] ? `<small>${esc(r.ja[0])}</small>` : ''}</span><i class="chev"></i></button>`; });
+    html += '</div>';
+  });
+  html += '<p class="curnote">授業で使う構文と単語です。内容は改定される場合があります。</p>';
+  $view.innerHTML = html;
+  $view.querySelectorAll('[data-eg]').forEach(b => b.onclick = () => renderEgDetail(+b.dataset.eg));
+}
+function renderEgDetail(i) {
+  enter('egDetail', () => renderEgDetail(i));
+  const r = EG && EG[i];
+  if (!r) return renderCurriculum();
+  let html = `<p class="eyebrow">イングリッシュゲート</p><h1 class="ptitle"><span class="no">STAGE ${esc(r.key)}</span>${esc(r.en[0] || '')}</h1>`;
+  html += `<div class="progress"><div class="s">全${EG.length}回のうち ${i + 1}回目</div></div>`;
+  html += `<h2>構文</h2><ol class="lessons egs">${r.en.map((en, k) => `<li class="lesson"><div class="lh"><b>${esc(en)}</b></div>${r.ja[k] ? `<p>${esc(r.ja[k])}</p>` : ''}</li>`).join('')}</ol>`;
+  const words = r.words1.concat(r.words2);
+  if (words.length) html += `<h2><span>単語</span><span>${words.length}語</span></h2><div class="words">${words.map(w => `<span lang="en">${esc(w)}</span>`).join('')}</div>`;
+  const prev = EG[i - 1], next = EG[i + 1];
+  html += `<nav class="pager">${prev ? `<button class="btn" data-go="${i - 1}">‹ STAGE ${esc(prev.key)}</button>` : '<span></span>'}${next ? `<button class="btn" data-go="${i + 1}">STAGE ${esc(next.key)} ›</button>` : '<span></span>'}</nav>`;
+  $view.innerHTML = html;
+  $view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { restoring = true; try { renderEgDetail(+b.dataset.go); } finally { restoring = false; } window.scrollTo(0, 0); });
+  window.scrollTo(0, 0);
+}
+
 /** カテゴリの用語（2画面目） */
 function renderCurGloss(ref) {
   enter('curGloss', () => renderCurGloss(ref));
@@ -1493,6 +1731,7 @@ async function renderEnroll() {
     <label class="f" for="enName">氏名</label><input class="search" id="enName" placeholder="例：新井花" autocomplete="off">
     <label class="f" for="enDisp">時間割での表記</label><input class="search" id="enDisp" placeholder="空欄なら氏名と同じ。CA・EGなどの記号も時間割どおりに" autocomplete="off">
     <label class="f" for="enRoom">教室</label><input class="search" id="enRoom" list="enRooms" autocomplete="off"><datalist id="enRooms">${(opt.rooms || []).map(r => `<option value="${esc(r)}">`).join('')}</datalist>
+    <label class="f">受講（保護者に見せるカリキュラム）</label><div id="enCourses" class="group"><label class="row"><input type="checkbox" value="CA"><span class="d">コードアドベンチャー（CA）</span></label><label class="row"><input type="checkbox" value="EG"><span class="d">イングリッシュゲート（EG）</span></label></div>
     <label class="f">通うコマ</label><div id="enSlots"></div><button class="btn" id="enAdd" type="button">コマを追加</button>
     <label class="f" for="enStart">開始日（最初の授業の日）</label><input type="date" id="enStart" value="${today}">
     <label class="f" for="enFam">家庭</label><select id="enFam"><option value="">新しい家庭として登録</option>${sibs.map(s => `<option value="${esc(s.id)}">${esc(s.name)}さんと同じ家庭（きょうだい）</option>`).join('')}</select>
@@ -1519,6 +1758,7 @@ async function renderEnroll() {
     slots: [...$slots.querySelectorAll('.pickbar')].map(r => ({ dow: r.querySelector('.dw').value, time: r.querySelector('.tm').value })),
     start: document.getElementById('enStart').value, siblingId: document.getElementById('enFam').value,
     parentUids: [...document.querySelectorAll('#enParents input:checked')].map(c => c.value),
+    courses: [...document.querySelectorAll('#enCourses input:checked')].map(c => c.value),
   });
   const $plan = document.getElementById('enPlan'), $go = document.getElementById('enGo');
   let planned = null;
@@ -1526,11 +1766,12 @@ async function renderEnroll() {
   document.getElementById('enAdd').onclick = addSlot;
   ['enName', 'enDisp', 'enRoom', 'enStart', 'enFam'].forEach(id => document.getElementById(id).addEventListener('input', reset));
   document.getElementById('enParents').addEventListener('change', reset);
+  document.getElementById('enCourses').addEventListener('change', reset);
   addSlot();
   $go.onclick = async () => {
     if (planned) {
       const p = planned;
-      return confirmSheet('入会を登録します', `${p.name}さん（${p.display}）\n${p.slotsText}・${p.start}から\n生徒ID ${p.studentId}／家庭ID ${p.familyId}`, '登録する', async () => {
+      return confirmSheet('入会を登録します', `${p.name}さん（${p.display}）\n受講：${(p.courses || []).map(c => COURSE_NAME[c]).join('・') || '未選択'}\n${p.slotsText}・${p.start}から\n生徒ID ${p.studentId}／家庭ID ${p.familyId}`, '登録する', async () => {
         const r = await api('applyEnroll', params());
         if (r.code !== 'OK') { planned = null; showPlan(r.plan); throw new Error('登録できませんでした。内容を確認してください'); }
         toast(`${p.name}さんを登録しました`);
@@ -1671,7 +1912,7 @@ function mockApi(action, p) {
 }
 function mockApiBase(action, p) {
   const M = window.__mock || (window.__mock = {
-    students: [{ id: 'S001', name: '山田太郎', room: 'A教室' }, { id: 'S002', name: '山田次郎', room: 'A教室' }],
+    students: /[?&]kids=1/.test(location.search) ? [{ id: 'S001', name: '山田太郎', room: 'A教室', courses: ['CA', 'EG'] }] : [{ id: 'S001', name: '山田太郎', room: 'A教室', courses: ['CA', 'EG'] }, { id: 'S002', name: '山田次郎', room: 'A教室', courses: ['CA'] }],
     ledger: [
       { id: 'A1', studentId: 'S002', studentName: '山田次郎', date: '2026-08-29', dateLabel: '8/29(土)', time: '10:30', status: '未振替' },
       { id: 'A2', studentId: 'S002', studentName: '山田次郎', date: '2026-09-05', dateLabel: '9/5(土)', time: '10:30', status: '未振替' },
@@ -1679,6 +1920,7 @@ function mockApiBase(action, p) {
     ],
   });
   const wait = v => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v))), 350));
+  if (action === 'egCurriculum') return wait(mockEg());
   const norm = r => ({ ...r, attendStudentId: r.attendStudentId || '', attendStudentName: r.attendStudentName || '', transferDate: r.transferDate || '', transferDateLabel: r.transferDateLabel || '', transferTime: r.transferTime || '', notes: r.notes || '' });
   switch (action) {
     case 'home': {
@@ -1741,12 +1983,21 @@ function mockApiBase(action, p) {
   return wait({ code: 'unknown' });
 }
 
+/** モック用の見本（実際のEGノートの内容は公開リポジトリに置かないため、架空の文） */
+function mockEg() {
+  const out = [];
+  for (let n = 1; n <= 12; n++) for (let k = 1; k <= 3; k++) {
+    out.push({ key: `${n}-${k}`, en: [`(Sample) This is sentence A of ${n}-${k}.`, 'Is this a sample?', 'Yes, it is.'], ja: [`（見本）${n}-${k} の文Aです。`, 'これは見本ですか？', 'はい、そうです。'], words1: ['sample', 'word', 'list', 'one', 'two'], words2: ['three', 'four', 'five', 'six', 'seven'] });
+  }
+  return out;
+}
 function mockAdmin(action, p) {
   const wait = v => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v))), 300));
+  if (action === 'egCurriculum') return wait(mockEg());
   if (action === 'curriculumExport') return wait({ code: 'OK', sheet: 'カリキュラム文言', rows: p.rows.length });
   const st = [
-    { id: 'S001', name: '山田太郎', room: 'A教室', familyId: 'F001', slots: [{ dow: '土', time: '10:30' }] },
-    { id: 'S002', name: '山田次郎', room: 'A教室', familyId: 'F001', slots: [{ dow: '土', time: '10:30' }] },
+    { id: 'S001', name: '山田太郎', room: 'A教室', familyId: 'F001', courses: ['CA', 'EG'], slots: [{ dow: '土', time: '10:30' }] },
+    { id: 'S002', name: '山田次郎', room: 'A教室', familyId: 'F001', courses: ['CA'], slots: [{ dow: '土', time: '10:30' }] },
     { id: 'S010', name: '鈴木一郎', room: 'B教室', slots: [{ dow: '火', time: '16:00' }, { dow: '火', time: '17:00' }] },
     { id: 'S011', name: '佐藤花子', room: 'A教室', slots: [{ dow: '土', time: '9:30' }] },
     { id: 'S012', name: '高橋健', room: 'A教室', slots: [{ dow: '土', time: '13:30' }] },
@@ -1765,7 +2016,7 @@ function mockAdmin(action, p) {
     const plan = { ok: !!p.name && !clash, blockers: [].concat(!p.name ? ['氏名を入力してください'] : [], clash ? ['時間割での表記が在籍中の「山田太郎」さんと同じです。見分けがつくように表記を変えてください'] : []),
       warnings: (p.parentUids || []).length ? [] : ['保護者のLINEを紐づけていません。保護者が友だち追加したあと、家庭マスタで家庭IDを入れてください'],
       studentId: 'S013', familyId: p.siblingId ? 'F001' : 'F009', name: p.name, display: p.display || p.name,
-      slotsText: (p.slots || []).map(x => `${x.dow} ${x.time}`).join('、'), start: p.start ? fmtJa(p.start) : '', cellCount: 9, sheets: ['時間割（原本）', '2026年10月'] };
+      slotsText: (p.slots || []).map(x => `${x.dow} ${x.time}`).join('、'), start: p.start ? fmtJa(p.start) : '', courses: p.courses || [], cellCount: 9, sheets: ['時間割（原本）', '2026年10月'] };
     return wait(action === 'planEnroll' ? plan : { code: plan.ok ? 'OK' : 'BLOCKED', plan, studentId: 'S001' });
   }
   if (action === 'planWithdraw' || action === 'applyWithdraw') {
