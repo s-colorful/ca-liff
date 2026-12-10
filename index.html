@@ -125,6 +125,7 @@
   .row input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
   .row input[type=checkbox]:checked::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
   .row .d{font-size:16px;font-weight:700;min-width:6.2em}
+  .row .who{font-size:15px;font-weight:700;color:var(--ink)}
   .row .t{font-size:15px;color:var(--sub)}
   .row.past .d{color:var(--sub);font-weight:500}
   .row .note{margin-left:auto;font-size:12px;color:var(--sub)}
@@ -575,7 +576,7 @@ function tourSteps() {
       ? '選んでいるお子さまの次の授業です。振替で出席する授業には「振替」の印が付き、ごきょうだいの欠席分で出席するときは「振替・〇〇の分」と表示されます。'
       : '次の授業の日時です。振替で出席する授業には「振替」の印が付きます。' },
     { el: q('#goAbs'), pad: 6, title: '欠席を連絡する', text: sib
-      ? `上で選んでいるお子さま（いまは${cur.name || ''}さん）の欠席として連絡します。ごきょうだいがそろってお休みのときは、お子さまを切り替えて、お一人ずつ連絡してください。`
+      ? 'お休みするときはここから。ごきょうだいの授業がまとめて出るので、日付を選ぶとその日は全員分が選ばれます。お一人だけお休みのときは、出席する方のチェックを外してください。教室へのお電話は不要です。'
       : 'お休みするときはここから。日付を選ぶだけで連絡できます。教室へのお電話は不要です。' },
     { view: 'sample', el: pickBtn, pad: 6, title: '「振替を入れる」ボタン', text: `連絡した欠席は「振替がまだの欠席」に並びます。${tourSampleAbsence().sample ? '（ここに出ているのは見本です）' : ''}振り替えるときは、その欠席の右にあるこの「振替を入れる」ボタンを押します。期限や回数の制限はありません。` },
     { view: 'xfer', el: q('#view .cal'), title: '振替する日を選ぶ', text: '押すと、この振替の画面が開きます。カレンダーで押せる日（授業のある日）を選ぶと、その日の時限と空きの数が下に出ます。' },
@@ -703,24 +704,33 @@ function prefetchCandidates(studentId) {
 async function renderAbsence() {
   enter('absence', renderAbsence);
   busy('読み込み中…');
+  // ごきょうだいの家庭（保護者画面）は、全員の授業を1つの一覧にまとめて、一緒に欠席を連絡できるようにする
+  const family = S.students.length > 1 && (!S.admin || S.preview);
+  const who = family ? [S.cur, ...S.students.map(s => s.id).filter(id => id !== S.cur)] : [S.cur];
   let cands;
   try {
     const pre = CAND && CAND.studentId === S.cur ? CAND.promise : null;
     CAND = null;   // 使うのは1回だけ（登録後は最新を取り直す）
-    cands = pre ? await pre.catch(() => api('candidates', { studentId: S.cur })) : await api('candidates', { studentId: S.cur });
+    const one = id => (id === S.cur && pre ? pre.catch(() => api('candidates', { studentId: id })) : api('candidates', { studentId: id }))
+      .then(list => list.map(c => ({ ...c, sid: id })));
+    cands = (await Promise.all(who.map(one))).flat();
   } catch (e) { fail(e); return renderHome(); }
   const st = S.students.find(s => s.id === S.cur);
+  const nameOf = id => (S.students.find(s => s.id === id) || {}).name || '';
   const byDate = {};
   // recent が無い（古いサーバー）ときは、すべて最初から表示する
   cands.forEach(c => (byDate[c.date] = byDate[c.date] || { label: c.label, isPast: c.isPast, recent: c.recent !== false, items: [] }).items.push(c));
+  // 同じ日の中は、時刻順・お子さまの順に並べる
+  const toMin = t => { const [h, m] = String(t).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  Object.values(byDate).forEach(g => g.items.sort((a, b) => toMin(a.time) - toMin(b.time) || who.indexOf(a.sid) - who.indexOf(b.sid)));
   const dates = Object.keys(byDate).sort();
   const rowsHtml = list => list.map(d => {
     const g = byDate[d];
     return g.items.map((c, i) => {
       const dis = c.alreadyRequested;
       return `<label class="row ${g.isPast ? 'past' : ''} ${dis ? 'disabled' : ''}">
-        <input type="checkbox" data-date="${esc(c.date)}" data-time="${esc(c.time)}" ${dis ? 'disabled' : ''}>
-        <span class="d">${i === 0 ? esc(g.label) : ''}</span><span class="t">${esc(c.time)}</span>
+        <input type="checkbox" data-date="${esc(c.date)}" data-time="${esc(c.time)}" data-sid="${esc(c.sid)}" ${dis ? 'disabled' : ''}>
+        <span class="d">${i === 0 ? esc(g.label) : ''}</span><span class="t">${esc(c.time)}</span>${family ? `<span class="who">${esc(nameOf(c.sid))}</span>` : ''}
         ${dis ? '<span class="note">連絡済み</span>' : (g.isPast ? '<span class="note">過去</span>' : '')}
       </label>`;
     }).join('');
@@ -731,7 +741,9 @@ async function renderAbsence() {
   const olderMonths = Object.keys(olderByMonth).sort();
   const ymJa = ym => `${+ym.slice(0, 4)}年${+ym.slice(5, 7)}月`;
 
-  let html = `<h2>${esc(st.name)}さんの欠席する日</h2>`;
+  let html = family
+    ? `<h2>欠席する日</h2><p class="lead">ごきょうだいの授業をまとめて表示しています。日付を選ぶと、その日のごきょうだい全員の授業が選ばれます。お一人だけお休みのときは、出席する方のチェックを外してください。</p>`
+    : `<h2>${esc(st.name)}さんの欠席する日</h2>`;
   if (olderMonths.length) html += `<button class="olderbtn" id="older" type="button"></button>`;
   html += olderMonths.map(ym => `<div class="older" data-ym="${ym}" hidden><div class="monthhead">${ymJa(ym)}</div><div class="group">${rowsHtml(olderByMonth[ym])}</div></div>`).join('');
   if (dates.some(d => byDate[d].recent)) html += `<div class="group">${rowsHtml(dates.filter(d => byDate[d].recent))}</div>`;
@@ -752,7 +764,7 @@ async function renderAbsence() {
     label();
   }
   const send = document.getElementById('send');
-  const picked = () => [...$view.querySelectorAll('input[type=checkbox]:checked')].map(c => ({ date: c.dataset.date, time: c.dataset.time }));
+  const picked = () => [...$view.querySelectorAll('input[type=checkbox]:checked')].map(c => ({ date: c.dataset.date, time: c.dataset.time, sid: c.dataset.sid }));
   $view.querySelectorAll('input[type=checkbox]').forEach(c => c.onchange = () => {
     // 同じ日の他のコマも一緒に選ぶ（2コマ契約の生徒向け）。外すときは個別
     if (c.checked) $view.querySelectorAll(`input[data-date="${c.dataset.date}"]:not(:disabled)`).forEach(o => o.checked = true);
@@ -760,12 +772,14 @@ async function renderAbsence() {
   });
   send.onclick = () => {
     const list = picked();
-    const text = list.map(p => `${byDate[p.date].label} ${p.time}`).join('、');
+    const text = family
+      ? list.map(p => `${byDate[p.date].label} ${p.time} ${nameOf(p.sid)}`).join('\n')
+      : list.map(p => `${byDate[p.date].label} ${p.time}`).join('、');
     confirmSheet('この内容で連絡します', text, '欠席を連絡する', async () => {
       const notes = document.getElementById('notes').value.trim();
       let ok = 0, dup = 0;
       for (const p of list) {
-        const r = await api('absence', { studentId: S.cur, date: p.date, time: p.time, notes });
+        const r = await api('absence', { studentId: p.sid || S.cur, date: p.date, time: p.time, notes });
         if (r.code === 'OK') ok++; else if (r.code === 'DUPLICATE') dup++; else throw new Error(r.code);
       }
       toast(dup ? `${ok}コマを連絡しました（${dup}コマは連絡済み）` : `${ok}コマの欠席を連絡しました`);
