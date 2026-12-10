@@ -169,10 +169,11 @@
   /* ===== 確認パネル・通知 ===== */
   /* ===== 使い方（順にハイライト） ===== */
   .tour{position:fixed;inset:0;z-index:20}
-  .tour .dim{position:fixed;background:rgba(20,22,30,.62);transition:all .28s ease}
-  .tour .hole{position:fixed;border-radius:var(--r);border:2px solid #fff;transition:all .28s ease;pointer-events:none}
+  .tour .dim{position:fixed;background:rgba(20,22,30,.62)}
+  .tour .hole{position:fixed;border-radius:var(--r);border:2px solid #fff;pointer-events:none}
   .tour .hole.none{display:none}
-  .tour .tip{position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;padding:16px 18px 14px;border-radius:var(--r);background:var(--surface);box-shadow:0 10px 30px rgba(0,0,0,.25);transition:top .28s ease}
+  .tour .tip{position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;padding:16px 18px 14px;border-radius:var(--r);background:var(--surface);box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .18s ease}
+  .tour .tip.off{opacity:0;visibility:hidden;transition:none}
   .tour .tip .st{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:.04em}
   .tour .tip h3{margin:4px 0 6px;font-size:17px}
   .tour .tip p{margin:0;font-size:14px;line-height:1.7;color:var(--ink)}
@@ -182,7 +183,7 @@
   .tour .tip .dots i.on{background:var(--accent);width:16px;border-radius:3px}
   .tour .tip .skip{border:0;background:none;color:var(--sub);font-size:13px;padding:8px 4px;cursor:pointer}
   .tour .tip .btn{padding:9px 18px}
-  @media (prefers-reduced-motion: reduce){.tour .hole,.tour .tip{transition:none}}
+  @media (prefers-reduced-motion: reduce){.tour .tip{transition:none}}
   .sheet{position:fixed;inset:0;z-index:10;background:rgba(20,22,30,.4);display:flex;align-items:flex-end;justify-content:center}
   .sheet .card{width:100%;max-width:560px;background:var(--surface);border-radius:20px 20px 0 0;padding:24px 20px calc(16px + env(safe-area-inset-bottom,0px))}
   .sheet h3{margin:0 0 8px;font-size:18px;font-weight:700}
@@ -545,6 +546,7 @@ function tourShowTransfer() {
   const slots = [['10:30', 'ok', '空き 2'], ['11:30', 'ok', '空き 1'], ['13:30', 'ng', '満員']];
   html += `<div class="slotarea"><h2>${esc(fmtJa(dates[0]))} の時限</h2><div class="slots">${slots.map(s => `<button class="slot ${s[1]}" ${s[1] === 'ng' ? 'disabled' : ''} aria-pressed="${s[0] === '10:30'}"><div class="tm">${s[0]}</div><div class="st">${s[2]}</div></button>`).join('')}</div></div>`;
   html += `<div class="dock"><button class="btn primary" id="tBook">この日時に振り替える</button></div>`;
+  html += `<div style="height:60vh" aria-hidden="true"></div>`;   // 見本の画面は短いので、カレンダーを上寄せにできるよう下に余白を足す
   $view.innerHTML = html;
   const day = $view.querySelector(`.cal .day[data-date="${dates[0]}"]`); if (day) day.setAttribute('aria-pressed', 'true');
   $view.querySelectorAll('button,select').forEach(b => { b.tabIndex = -1; });
@@ -603,7 +605,7 @@ function startTour() {
   };
   const finish = () => {
     try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* 保存できなくても閉じる */ }
-    el.remove(); if (view !== 'home') renderHome(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place); document.removeEventListener('keydown', onKey);
+    el.remove(); if (view !== 'home') renderHome(); window.removeEventListener('resize', place); window.removeEventListener('scroll', onScroll); document.removeEventListener('keydown', onKey);
   };
   function place() {
     const s = steps[i], target = targetOf(s);
@@ -621,8 +623,11 @@ function startTour() {
     const below = r.bottom + pad + 14, h = $tip.offsetHeight;
     $tip.style.top = (!s.above && below + h < vh - 8 ? below : Math.max(12, r.top - pad - 14 - h)) + 'px';
   }
+  // 手順を進めるとき：文言を隠す → 行き先へ一瞬で移る（アニメーションなし）→ ハイライトを出す → 次の描画で文言をふわっと出す。
+  // なめらかなスクロールは端末によって途中で止まり、ハイライトがずれて見えるため使わない
+  let seq = 0;
   function show() {
-    const s = steps[i], last = i === steps.length - 1;
+    const s = steps[i], last = i === steps.length - 1, my = ++seq;
     setView(s.view || 'home');
     $tip.innerHTML = `<div class="st">${i + 1} / ${steps.length}</div><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>
       <div class="row2"><span class="dots">${steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</span>
@@ -630,21 +635,31 @@ function startTour() {
     $tip.querySelector('#tNext').onclick = () => { if (last) finish(); else { i++; show(); } };
     const pv = $tip.querySelector('#tPrev'); if (pv) pv.onclick = () => { i--; show(); };
     const sk = $tip.querySelector('#tSkip'); if (sk) sk.onclick = finish;
+    $tip.classList.add('off');
+    // 行き先のスクロール位置。対象と文言のカードが重ならずに収まるなら動かさない。
+    // 収まらなければ、対象を上寄せにして下に文言を出す（above の手順は文言の分だけ下げる）
     const target = targetOf(s);
+    let to = null;
     if (target) {
-      const r = target.getBoundingClientRect();
-      if (s.top) window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      else if (r.top < 70 || r.bottom > window.innerHeight - 200) target.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      setTimeout(place, 320);
+      const r = target.getBoundingClientRect(), vh = window.innerHeight, pad = s.pad != null ? s.pad : 8, tipH = $tip.offsetHeight;
+      const fits = r.top - pad >= 56 && r.bottom + pad <= vh - 8 && ((!s.above && r.bottom + pad + 14 + tipH < vh - 8) || r.top - pad - 14 - tipH >= 12);
+      if (s.top) to = 0;
+      else if (!fits) to = Math.max(0, window.scrollY + r.top - (s.above ? 70 + tipH + 14 + pad : 70 + pad));
     }
+    if (to !== null && Math.abs(to - window.scrollY) >= 2) window.scrollTo({ top: to, behavior: 'auto' });
     place();
-    $tip.querySelector('#tNext').focus();
+    setTimeout(() => {
+      if (my !== seq) return;
+      $tip.classList.remove('off');
+      $tip.querySelector('#tNext').focus({ preventScroll: true });
+    }, 30);
   }
   // 使い方の表示中は自分でスクロールさせない（画面の移動は手順ごとに自動で行う）
   const noScroll = e => e.preventDefault();
   el.addEventListener('wheel', noScroll, { passive: false }); el.addEventListener('touchmove', noScroll, { passive: false });
   function onKey(e) { if (e.key === 'Escape') finish(); else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) e.preventDefault(); }
-  window.addEventListener('resize', place); window.addEventListener('scroll', place, { passive: true }); document.addEventListener('keydown', onKey);
+  const onScroll = () => place();
+  window.addEventListener('resize', place); window.addEventListener('scroll', onScroll, { passive: true }); document.addEventListener('keydown', onKey);
   show();
 }
 
