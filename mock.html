@@ -482,6 +482,8 @@
   .tts tr.dr td.past .dbtn{color:var(--sub)}
   .tts .dbtn{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--ink);cursor:pointer}
   .tts .dbtn:hover{color:var(--accent);text-decoration:underline}
+  .tts td .ttname{display:block;width:100%;border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+  .tts td .ttname:hover{color:var(--accent);text-decoration:underline}
   .tts td.past{color:var(--sub)}
   .tts td.tr{background:#fde2e4}
   .tts td.abs{background:var(--cancel-tint);color:var(--cancel);text-decoration:line-through}
@@ -1250,7 +1252,7 @@ function renderAdminHome() {
   </div></div>`;
   $view.querySelectorAll('[data-adm]').forEach(b => b.onclick = () => {
     const a = b.dataset.adm;
-    if (a === 'timetable') return renderTimetable(S.ttWeek || today);
+    if (a === 'timetable') return renderTimetable(S.ttMonth ? S.ttMonth + '-01' : today);
     if (a === 'lesson') return renderLessonDay(S.lessonDate || today);
     if (a === 'lessonMonth') return renderLessonMonth(S.lessonYm || today.slice(0, 7));
     if (a === 'transferCheck') return renderTransferCheck();
@@ -2537,75 +2539,10 @@ function confirmSheet(title, text, okLabel, onOk, opts = {}) {
 const plusDays = (iso, n) => { const d = new Date(iso + 'T00:00'); d.setDate(d.getDate() + n); return isoLocal(d); };
 /** その週の月曜日 */
 const weekStart = iso => { const d = new Date(iso + 'T00:00'); return plusDays(iso, -((d.getDay() + 6) % 7)); };
-/** 時間割の再描画（いまの表示の形のまま） */
-const ttRedraw = () => renderTimetable(S.ttView === 'sheet' ? S.ttMonth + '-01' : S.ttWeek);
-/** 表示の切り替え（週ごとのカード／シート形式） */
-const ttViewSeg = v => `<div class="seg mini sortseg" role="radiogroup" aria-label="表示の形">${[['week', '週（カード）'], ['sheet', 'シート形式（月）']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${k === v}" data-ttv="${k}">${l}</button>`).join('')}</div>`;
-function bindTtViewSeg(baseIso) {
-  $view.querySelectorAll('[data-ttv]').forEach(b => b.onclick = () => {
-    if (b.dataset.ttv === (S.ttView || 'week')) return;
-    S.ttView = b.dataset.ttv;
-    const today = isoLocal(new Date());
-    // 週→月：その週の木曜日が入る月。月→週：今月なら今週、ほかの月ならその月の最初の週
-    const iso = S.ttView === 'sheet' ? plusDays(weekStart(baseIso), 3) : (baseIso.slice(0, 7) === today.slice(0, 7) ? today : baseIso);
-    restoring = true; try { renderTimetable(iso); } finally { restoring = false; }
-  });
-}
-async function renderTimetable(iso) {
-  if (S.ttView === 'sheet') return renderTtSheet(iso);
-  const from = weekStart(iso);
-  S.ttWeek = from;
-  enter('timetable', ttRedraw);
-  { const t0 = isoLocal(new Date()), to = plusDays(from, 6); if (!(S.lessonCtx >= from && S.lessonCtx <= to)) S.lessonCtx = t0 >= from && t0 <= to ? t0 : lessonDateNear(plusDays(from, -1), 1); }   // タブで授業記録へ移るときの日付
-  setWide(true);
-  busy('読み込み中…');
-  let w;
-  try { w = await api('timetable', { from }); } catch (e) { fail(e); setWide(false); return renderAdminHome(); }
-  if (S.ttWeek !== from) return;
-  const today = isoLocal(new Date());
-  const open = w.days.filter(d => !d.closed);
-  const sum = { present: 0, absent: 0, transfer: 0, free: 0 };
-  open.forEach(d => d.slots.forEach(sl => {
-    const pres = sl.students.filter(s => !s.absent).length;
-    sum.present += pres; sum.absent += sl.students.filter(s => s.absent).length; sum.transfer += sl.students.filter(s => s.kind === 'transfer').length; sum.free += Math.max(0, sl.capacity - pres);
-  }));
-  let html = `<div class="lsbar">
-    <button class="btn" id="ttPrev" aria-label="前の週">‹ 前の週</button>
-    <b class="ttrange">${esc(fmtJa(from))} 〜 ${esc(fmtJa(plusDays(from, 6)))}</b>
-    <button class="btn" id="ttNext" aria-label="次の週">次の週 ›</button>
-    ${weekStart(today) !== from ? '<button class="btn quiet" id="ttToday">今週に戻る</button>' : ''}
-    <input type="date" id="ttDate" value="${esc(from)}" aria-label="日付を選んで移動">
-    ${ttViewSeg('week')}
-    <button class="btn quiet" id="ttCap">定員の設定</button>
-    <span class="sp"></span>
-    <span class="ttsum">出席予定 <b>${sum.present}</b>・振替 <b>${sum.transfer}</b>・欠席 <b>${sum.absent}</b>・空き <b>${sum.free}</b> 席</span></div>
-  <div class="ttlegend"><span><i class="lg reg"></i>通常</span><span><i class="lg tr"></i>振替で来る</span><span><i class="lg abs"></i>欠席（席は空く）</span><span><i class="lg emp"></i>空き</span><span><i class="lg off"></i>休校日</span><span class="note">日付を押すと、その日の授業記録を開きます</span></div>`;
-  html += `<div class="ttweek" style="--n:${w.days.length}">`;
-  w.days.forEach(d => {
-    const cls = ['ttday', d.date === today ? 'today' : '', d.date < today ? 'past' : '', d.closed ? 'closed' : ''].filter(Boolean).join(' ');
-    html += `<section class="${cls}"><button class="ttdh" data-day="${esc(d.date)}" ${d.closed ? 'disabled' : ''}><b>${esc(fmtJa(d.date))}</b>${d.date === today ? '<span class="tag">今日</span>' : ''}${d.closed ? '' : `<small class="ttcap">定員${d.capacity}名</small>`}</button>`;
-    if (d.closed) html += `<div class="ttoff">${esc(d.closedName || '教室休み')}</div>`;
-    d.slots.forEach(sl => {
-      const pres = sl.students.filter(s => !s.absent).length, free = Math.max(0, sl.capacity - pres);
-      html += `<div class="ttslot"><div class="tth"><b>${esc(sl.time)}</b><span>${pres}/${sl.capacity}名</span>${free ? `<span class="free">空き${free}</span>` : '<span class="full">満員</span>'}</div><ul>`;
-      html += sl.students.map(s => `<li class="${s.absent ? 'abs' : s.kind === 'transfer' ? 'tr' : 'reg'}" title="${esc(s.absent ? '欠席' : s.kind === 'transfer' ? `振替（${s.fromLabel || ''}の分）` : '')}"><button class="ttname" data-sid="${esc(s.id)}" data-date="${esc(d.date)}" data-time="${esc(sl.time)}" data-k="${s.absent ? 'abs' : esc(s.kind)}" data-name="${esc(s.name)}"><span>${esc(s.name)}</span></button>${s.absent ? '<small>欠席</small>' : s.kind === 'transfer' ? '<small>振替</small>' : ''}</li>`).join('');
-      html += (free ? `<li class="emp">${'<i></i>'.repeat(free)}<span>空き ${free}席</span></li>` : '') + '</ul></div>';
-    });
-    html += '</section>';
-  });
-  html += '</div>';
-  $view.innerHTML = html;
-  addLessonTabs('timetable');
-  bindTtNames();
-  const go = d => { restoring = true; try { renderTimetable(d); } finally { restoring = false; } };
-  document.getElementById('ttPrev').onclick = () => go(plusDays(from, -7));
-  document.getElementById('ttNext').onclick = () => go(plusDays(from, 7));
-  const t = document.getElementById('ttToday'); if (t) t.onclick = () => go(today);
-  document.getElementById('ttDate').onchange = e => { if (e.target.value) go(e.target.value); };
-  $view.querySelectorAll('.ttdh[data-day]').forEach(b => b.onclick = () => renderLessonDay(b.dataset.day));
-  document.getElementById('ttCap').onclick = () => ttCapMenu(w.caps || {});
-  bindTtViewSeg(from);
-}
+/** 時間割の再描画（表示中の月のまま） */
+const ttRedraw = () => renderTtSheet(S.ttMonth + '-01');
+/** 時間割はシート形式（月）に一本化（2026-12-16 本人の指示。週ごとのカード表示はやめた） */
+function renderTimetable(iso) { return renderTtSheet(iso); }
 /** シート形式（月）：前の時間割シートと同じ並び。横に曜日ごとの時限、縦に週ごとの日付の行と席の行 */
 async function renderTtSheet(iso) {
   const ym = iso.slice(0, 7);
@@ -2619,7 +2556,7 @@ async function renderTtSheet(iso) {
   for (let w = weekStart(first); w <= last; w = plusDays(w, 7)) weeks.push(w);
   let data;
   try { data = await Promise.all(weeks.map(from => api('timetable', { from }))); } catch (e) { fail(e); setWide(false); return renderAdminHome(); }
-  if (S.ttMonth !== ym || S.ttView !== 'sheet') return;
+  if (S.ttMonth !== ym) return;
   const today = isoLocal(new Date());
   const DJ = '日月火水木金土', ORDER = [2, 3, 4, 5, 6, 0];
   const dowOf = d => new Date(d + 'T00:00').getDay();
@@ -2643,7 +2580,6 @@ async function renderTtSheet(iso) {
     <b class="ttrange">${+ym.slice(0, 4)}年${+ym.slice(5, 7)}月</b>
     <button class="btn" id="tsNext">次の月 ›</button>
     ${today.slice(0, 7) !== ym ? '<button class="btn quiet" id="tsToday">今月に戻る</button>' : ''}
-    ${ttViewSeg('sheet')}
     <button class="btn quiet" id="ttCap">定員の設定</button>
     <span class="sp"></span>
     <span class="ttsum">この月の出席予定 <b>${sum.present}</b>・振替 <b>${sum.transfer}</b>・欠席 <b>${sum.absent}</b>・空き <b>${sum.free}</b> 席</span></div>
@@ -2672,7 +2608,7 @@ async function renderTtSheet(iso) {
         const sl = (d.slots || []).find(x => x.time === t), past = d.date < today ? ' past' : '';
         if (!sl) { html += `<td class="${g} na"></td>`; return; }
         const s = sl.students[r];
-        if (s) html += `<td class="${g} ${s.absent ? 'abs' : s.kind === 'transfer' ? 'tr' : 'reg'}${past}" title="${esc(s.name + (s.absent ? '（欠席）' : s.kind === 'transfer' ? '（振替）' : ''))}">${esc(s.name)}</td>`;
+        if (s) html += `<td class="${g} ${s.absent ? 'abs' : s.kind === 'transfer' ? 'tr' : 'reg'}${past}" title="${esc(s.name + (s.absent ? '（欠席）' : s.kind === 'transfer' ? '（振替）' : ''))}"><button class="ttname" data-sid="${esc(s.id)}" data-date="${esc(d.date)}" data-time="${esc(t)}" data-k="${s.absent ? 'abs' : esc(s.kind)}" data-name="${esc(s.name)}">${esc(s.name)}</button></td>`;
         else html += `<td class="${g} ${r < used(sl) ? 'emp' : 'na'}"></td>`;
       }));
       html += '</tr>';
@@ -2688,7 +2624,7 @@ async function renderTtSheet(iso) {
   const t = document.getElementById('tsToday'); if (t) t.onclick = () => go(today);
   $view.querySelectorAll('.dbtn[data-day]').forEach(b => b.onclick = () => renderLessonDay(b.dataset.day));
   document.getElementById('ttCap').onclick = () => ttCapMenu(data[0].caps || {});
-  bindTtViewSeg(first);
+  bindTtNames();
 }
 /** 曜日ごとの定員を変える（その曜日のすべての時限に効く） */
 function ttCapMenu(caps) {
