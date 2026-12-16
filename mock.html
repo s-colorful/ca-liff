@@ -515,12 +515,59 @@
   .ttslot li.emp{gap:3px;color:var(--faint);font-size:12px;margin-top:2px}
   .ttslot li.emp i{flex:none;width:10px;height:10px;border:1px dashed var(--faint);border-radius:3px}
   .ttslot li.emp span{margin-left:4px}
+
+  /* ===== 導線（2026-12 の改善。先生の画面は PC 向け） ===== */
+  header h1{white-space:nowrap}
+  .ltabs{display:flex;gap:2px;margin:0 4px 16px;border-bottom:1px solid var(--line)}
+  .ltabs button{display:flex;align-items:center;gap:8px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:none;padding:10px 18px 9px;font-size:15px;font-weight:700;color:var(--sub);cursor:pointer}
+  .ltabs button:hover{color:var(--ink)}
+  .ltabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+  .ltabs .pend{margin-left:0}
+  .homegrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0 36px;align-items:start;max-width:1120px;margin:0 auto}
+  .homegrid h2.first,#stBody h2.first{margin-top:4px}
+  @media (max-width:860px){.homegrid{grid-template-columns:1fr}}
+  .todaycard{margin-top:4px;padding:18px 20px 20px;border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+  .tdhd{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin-bottom:12px}
+  .tdhd h3{margin:0;font-size:20px}
+  .tdsum{font-size:13px;color:var(--sub)}
+  .tdslots{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+  .tdslot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--bg);text-align:left;cursor:pointer}
+  .tdslot:hover{border-color:var(--accent-off);background:var(--accent-tint)}
+  .tdslot b{min-width:50px;font-size:16px;font-feature-settings:"tnum" 1}
+  .tdslot .n{font-weight:700}
+  .tdslot .tr{padding:1px 9px;border-radius:999px;background:#fde2e4;color:#b23a48;font-size:12px}
+  .tdslot .ab{padding:1px 9px;border-radius:999px;background:var(--cancel-tint);color:var(--cancel);font-size:12px}
+  .tdslot .chev{flex:none;margin-left:auto;width:8px;height:8px;border:solid var(--faint);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+  .tdload,.tdnone{padding:10px 2px;color:var(--sub)}
+  .tdact{display:flex;gap:10px}
+  .tdact .btn{padding:11px 20px;font-size:15px}
+  .muted{color:var(--sub)}
+  .stpage{max-width:1120px;margin:0 auto}
+  .sthead{display:flex;align-items:center;gap:14px;margin:4px 4px 12px}
+  .sthead h3{margin:0;font-size:22px}
+  .sthead small{color:var(--sub);font-size:13px}
+  .sthead .btn{padding:10px 20px}
+  .sp{flex:1}
+  .narrow{max-width:640px}
+  .picker{max-width:640px;margin:0 auto}
+  .search.big{width:100%;padding:13px 16px;font-size:16px;margin:4px 0 4px}
+  .lsrow .nm .nmlink{padding:0;text-align:left;text-decoration:none;color:var(--ink);cursor:pointer}
+  .lsrow .nm .nmlink:hover b{color:var(--accent);text-decoration:underline}
+  .lsrow .nm .abslink{display:block;color:var(--cancel);text-decoration-color:var(--cancel-tint);font-size:12px}
+  .ttslot li .ttname{display:flex;flex:1;min-width:0;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+  .ttslot li .ttname:hover span{text-decoration:underline}
+  .sheet .card .note{margin:4px 0 0;font-size:13px;color:var(--sub)}
+  .tips{position:relative;font-size:13px}
+  .tips summary{cursor:pointer;color:var(--accent);font-weight:700;list-style:none;padding:6px 4px}
+  .tips summary::before{content:"？ "}
+  .tips p{position:absolute;right:0;top:34px;z-index:6;width:360px;margin:0;padding:12px 14px;border-radius:var(--r-s);background:var(--surface);box-shadow:0 8px 28px rgba(20,22,30,.14),var(--shadow);color:var(--ink);line-height:1.7}
+  .empty.dead{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 </style>
 </head>
 <body>
 <div id="app">
   <div id="mockbar" class="mock" hidden>モック表示中：LINEに接続していません。データは架空です。</div>
-  <header><button class="back" id="back" hidden aria-label="前の画面に戻る">‹ 戻る</button><h1>欠席・振替</h1><span class="who" id="who"></span><button class="help" id="helpBtn" hidden aria-label="使い方を見る">？ 使い方</button></header>
+  <header><button class="back" id="back" hidden aria-label="前の画面に戻る">‹ 戻る</button><h1 id="title">欠席・振替</h1><span class="who" id="who"></span><button class="help" id="helpBtn" hidden aria-label="使い方を見る">？ 使い方</button></header>
   <main id="view"><div class="loading">読み込み中…</div></main>
 </div>
 <div id="toast" role="status"></div>
@@ -632,6 +679,19 @@ let CURRENT = null;        // 今の画面
 let restoring = false;     // 戻る操作で再描画している最中
 let ignorePop = false;     // 画面上の「戻る」に伴う popstate を無視するため
 
+/** 先生の画面の見出し（今どこにいるかを出す）。保護者の画面とプレビューは「欠席・振替」のまま */
+const TITLES = {
+  adminHome: 'ホーム', timetable: '授業', lessonDay: '授業', lessonMonth: '授業', student: '生徒のページ', picker: '生徒を選ぶ',
+  transferCheck: '振替チェック', membership: '入会・退会処理', enroll: '入会の登録', withdraw: '退会の手続き', move: 'コマの移動', dropSlot: 'コマを減らす',
+  absence: '欠席の登録', transfer: '振替の登録', curriculum: 'カリキュラム', curDetail: 'カリキュラム', curGloss: '用語', egDetail: 'カリキュラム',
+  curEdit: 'カリキュラムの編集', catEdit: 'カリキュラムの編集', egEdit: 'カリキュラムの編集', day: '日別の出欠', integrity: '整合チェック',
+};
+/** 見出しと「戻る」の行き先の名前を、今の画面に合わせる */
+function setTitle() {
+  const adm = !!(S.admin && !S.preview), prev = NAV[NAV.length - 1];
+  document.getElementById('title').textContent = adm ? (TITLES[CURRENT.name] || '欠席・振替') : '欠席・振替';
+  $back.textContent = adm ? `‹ ${prev ? (TITLES[prev.name] || '戻る') : 'ホーム'}` : '‹ 戻る';
+}
 /** ホーム系の画面：遷移の履歴をリセットする */
 function setRoot(name, redraw) {
   setWide(false);
@@ -639,6 +699,7 @@ function setRoot(name, redraw) {
   CURRENT = { name, redraw };
   $back.hidden = !S.preview;
   document.getElementById('helpBtn').hidden = true;   // プレビュー中はホームから管理者メニューへ戻れるようにする
+  setTitle();
 }
 /** サブ画面に入る。同じ画面が履歴にあればそこまで巻き戻す */
 function enter(name, redraw) {
@@ -652,6 +713,7 @@ function enter(name, redraw) {
   CURRENT = { name, redraw };
   $back.hidden = false;
   document.getElementById('helpBtn').hidden = true;
+  setTitle();
 }
 /** 一つ前の画面に戻る */
 function goBack() {
@@ -1165,30 +1227,29 @@ function isoLocal(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 function fmtJa(iso) { const [y, m, d] = iso.split('-').map(Number); const dt = new Date(y, m - 1, d); return `${m}/${d}(${'日月火水木金土'[dt.getDay()]})`; }
 
 // ---------- 管理者画面 ----------
+/** 先生のホーム（PC 向けの2列）：左に「今日の授業」と「やること」、右に機能の一覧。
+ *  まず今日の授業から入れるようにし、対応が必要なものは件数付きで並べ、押せばその処理へ直接移る */
 function renderAdminHome() {
   S.cur = null;
   setRoot('adminHome', renderAdminHome);
+  setWide(true);
   document.getElementById('who').textContent = `${S.admin.name}（管理者）`;
-  const ov = S.admin.overview;
-  // 迷わないように：説明文は付けず、「授業」「生徒」「メンテナンス」の3つに分ける。数を出すのは対応が必要な振替待ちだけ
+  const ov = S.admin.overview, today = isoLocal(new Date());
   const cell = (adm, title, right) => `<button class="cell" data-adm="${adm}"><span class="ct"><b>${title}</b></span>${right || ''}<i class="chev"></i></button>`;
-  let html = `<h2>授業</h2><div class="group">
-    ${cell('timetable', '時間割')}
-    ${cell('lesson', '授業記録と授業報告', '<span class="pend" id="repPend" hidden></span>')}
-    ${cell('lessonMonth', 'エモーションリレー')}
-  </div>
-  <h2>生徒</h2><div class="group">
-    ${cell('transferCheck', '振替チェック', ov.openTotal ? `<span class="pend">振替待ち ${ov.openTotal}件</span>` : '')}
-    ${cell('proxy', '欠席・振替を登録')}
-    ${cell('membership', '入会・退会処理')}
-  </div>
-  <h2>メンテナンス</h2><div class="group">
-    ${cell('curriculum', 'カリキュラム一覧')}
-    ${cell('preview', '保護者画面のプレビュー')}
-  </div>`;
-  $view.innerHTML = html;
+  $view.innerHTML = `<div class="homegrid"><div>
+    <section class="todaycard"><div class="tdhd"><h3>今日 ${esc(fmtJa(today))}</h3><span class="tdsum" id="tdSum"></span></div>
+      <div id="tdSlots" class="tdslots"><div class="tdload">今日の授業を読み込み中…</div></div>
+      <div class="tdact"><button class="btn primary" id="tdOpen">今日の授業記録を開く</button><button class="btn" id="tdTt">時間割を見る</button></div></section>
+    <h2>やること</h2><div class="group" id="todo">
+      ${ov.openTotal ? cell('transferCheck', '振替待ちの欠席', `<span class="pend">${ov.openTotal}件</span>`) : ''}
+      ${ov.openTotal ? '' : '<div class="cell static" id="todoNone"><span class="ct"><span class="muted">対応が必要なことはありません</span></span></div>'}</div>
+  </div><div>
+    <h2 class="first">授業</h2><div class="group">${cell('timetable', '時間割')}${cell('lesson', '授業記録・報告')}${cell('lessonMonth', 'エモーションリレー')}</div>
+    <h2>生徒</h2><div class="group">${cell('proxy', '生徒を探す（欠席・振替の登録）')}${cell('transferCheck', '振替チェック')}${cell('membership', '入会・退会処理')}</div>
+    <h2>メンテナンス</h2><div class="group">${cell('curriculum', 'カリキュラム一覧')}${cell('preview', '保護者画面のプレビュー')}</div>
+  </div></div>`;
   $view.querySelectorAll('[data-adm]').forEach(b => b.onclick = () => {
-    const a = b.dataset.adm, today = isoLocal(new Date());
+    const a = b.dataset.adm;
     if (a === 'timetable') return renderTimetable(S.ttWeek || today);
     if (a === 'lesson') return renderLessonDay(S.lessonDate || today);
     if (a === 'lessonMonth') return renderLessonMonth(S.lessonYm || today.slice(0, 7));
@@ -1198,11 +1259,97 @@ function renderAdminHome() {
     if (a === 'curriculum') return renderCurriculum();
     if (a === 'preview') return renderAdminPicker(startPreview);
   });
-  // 送っていない報告・送れなかった報告があれば印を付ける（読み込みは後から。失敗しても何も出さない）
+  document.getElementById('tdOpen').onclick = () => renderLessonDay(today);
+  document.getElementById('tdTt').onclick = () => renderTimetable(today);
+  loadToday(today);
+  // 送っていない報告・送れなかった報告があれば「やること」の先頭に出す（読み込みは後から。失敗しても何も出さない）
   loadReportStatus().then(r => {
-    const el = document.getElementById('repPend'); if (!el || !r) return;
+    if (!r || !CURRENT || CURRENT.name !== 'adminHome') return;
+    const items = [...r.failed, ...r.unsent];
+    if (!items.length) return;
     const t = [r.failed.length ? `送信失敗 ${r.failed.length}件` : '', r.unsent.length ? `未送信 ${r.unsent.length}件` : ''].filter(Boolean).join('・');
-    if (t) { el.textContent = t; el.hidden = false; }
+    const names = [...new Set(items.map(x => x.name))];
+    document.getElementById('todo').insertAdjacentHTML('afterbegin', `<button class="cell" id="todoRep"><span class="ct"><b>授業報告の送り残し</b><small>${esc(names.slice(0, 4).join('、'))}${names.length > 4 ? ` ほか${names.length - 4}名` : ''}</small></span><span class="pend">${t}</span><i class="chev"></i></button>`);
+    const none = document.getElementById('todoNone'); if (none) none.remove();
+    document.getElementById('todoRep').onclick = () => { const x = items[0]; S.lessonTime = x.time; renderLessonDay(x.date); };
+  });
+}
+/** ホームの「今日」：時限ごとの人数と、振替で来る子・欠席の子の名前。授業がない日は次の授業日へのボタンにする */
+async function loadToday(today) {
+  let day = null;
+  try { day = await api('lessonDay', { date: today }); } catch (e) { day = null; }
+  const $s = document.getElementById('tdSlots');
+  if (!$s || !CURRENT || CURRENT.name !== 'adminHome') return;
+  if (!day) { $s.innerHTML = '<div class="tdload">今日の授業を読み込めませんでした</div>'; return; }
+  if (!day.slots.length) {
+    const n = lessonDateNear(today, 1), $o = document.getElementById('tdOpen');
+    $s.innerHTML = '<div class="tdnone">今日は授業がありません</div>';
+    $o.textContent = `次の授業日 ${fmtJa(n)} を開く`;
+    $o.onclick = () => renderLessonDay(n);
+    return;
+  }
+  let pres = 0, abs = 0, tr = 0;
+  $s.innerHTML = day.slots.map(sl => {
+    const a = sl.students.filter(s => s.absent), t = sl.students.filter(s => !s.absent && s.kind === 'transfer'), p = sl.students.length - a.length;
+    pres += p; abs += a.length; tr += t.length;
+    return `<button class="tdslot" data-time="${esc(sl.time)}"><b>${esc(sl.time)}</b><span class="n">${p}名</span>${t.length ? `<span class="tr">振替 ${t.map(x => esc(x.name)).join('・')}</span>` : ''}${a.length ? `<span class="ab">欠席 ${a.map(x => esc(x.name)).join('・')}</span>` : ''}<i class="chev"></i></button>`;
+  }).join('');
+  document.getElementById('tdSum').textContent = `出席予定 ${pres}名${tr ? `（うち振替 ${tr}名）` : ''}${abs ? `・欠席 ${abs}名` : ''}`;
+  $s.querySelectorAll('[data-time]').forEach(b => b.onclick = () => { S.lessonTime = b.dataset.time; renderLessonDay(today); });
+}
+/** 前後の授業日（生徒の通常のコマがある曜日のうち、いちばん近い日）。休校日は考えない（開いた画面に休みと出る） */
+function lessonDateNear(iso, dir) {
+  const dows = new Set();
+  (S.adminStudents || []).forEach(s => (s.slots || []).forEach(x => dows.add(x.dow)));
+  let d = iso;
+  for (let i = 0; i < 14; i++) { d = plusDays(d, dir); if (!dows.size || dows.has('日月火水木金土'[new Date(d + 'T00:00').getDay()])) return d; }
+  return plusDays(iso, dir);
+}
+/** 授業の3画面（時間割・授業記録・エモーションリレー）の上のタブ。見ている日付（S.lessonCtx）を引き継いで切り替える。
+ *  タブの切り替えは「戻る」の履歴に積まない（戻るとホームへ） */
+const LESSON_SCREENS = ['timetable', 'lessonDay', 'lessonMonth'];
+function addLessonTabs(active) {
+  const tabs = [['timetable', '時間割'], ['lessonDay', '授業記録・報告'], ['lessonMonth', 'エモーションリレー']];
+  $view.insertAdjacentHTML('afterbegin', `<nav class="ltabs" role="tablist" aria-label="授業の画面">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === active}" data-ltab="${k}">${l}</button>`).join('')}</nav>`);
+  $view.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => {
+    const k = b.dataset.ltab, ctx = S.lessonCtx || isoLocal(new Date());
+    if (k === active) return;
+    while (NAV.length && LESSON_SCREENS.includes(NAV[NAV.length - 1].name)) NAV.pop();
+    restoring = true;
+    try {
+      if (k === 'timetable') renderTimetable(ctx);
+      else if (k === 'lessonDay') renderLessonDay(ctx);
+      else { const dj = '日月火水木金土'[new Date(ctx + 'T00:00').getDay()]; if (dj !== '月') S.relayDow = dj; renderLessonMonth(ctx.slice(0, 7)); }
+    } finally { restoring = false; }
+  });
+}
+/** その場で欠席を登録（授業記録の行・時間割の名前から）。登録したら今の画面を描き直し、ホームの件数も読み直しておく */
+function quickAbsence(st, iso, time) {
+  confirmSheet(`${st.name}さんの欠席を登録します`, `${fmtJa(iso)} ${time}\n保護者へのLINE通知は送られません。振替はあとから生徒のページで入れられます。`, '欠席を登録', async () => {
+    const r = await api('absence', { studentId: st.id, date: iso, time, notes: '' });
+    if (r.code === 'DUPLICATE') toast('この授業はすでに欠席になっています');
+    else if (r.code !== 'OK') throw new Error(r.code);
+    else toast(`${st.name}さんの欠席を登録しました`);
+    api('home').then(h => { S.admin = h; S.adminStudents = h.students || []; }).catch(() => {});
+    restoring = true; try { CURRENT.redraw(); } finally { restoring = false; }
+  });
+}
+/** 時間割の生徒名：生徒のページを開く／その日を欠席にする */
+function bindTtNames() {
+  $view.querySelectorAll('.ttname').forEach(b => b.onclick = () => {
+    const { sid, date, time, k, name } = b.dataset, known = S.adminStudents.some(x => x.id === sid);
+    const el = document.createElement('div'); el.className = 'sheet';
+    el.innerHTML = `<div class="card" role="dialog" aria-modal="true"><h3>${esc(name)}</h3><p>${esc(fmtJa(date))} ${esc(time)}${k === 'abs' ? '（欠席）' : k === 'transfer' ? '（振替で来る）' : ''}</p>
+      ${k === 'regular' ? '<button class="btn primary" id="mAbs">この日を欠席にする</button>' : ''}
+      ${known ? '<button class="btn" id="mPage">生徒のページを開く</button>' : ''}
+      ${k !== 'regular' && known ? '<p class="note">欠席・振替の取り消しや変更は、生徒のページの「欠席・振替」から行います</p>' : ''}
+      <button class="btn" id="mClose">閉じる</button></div>`;
+    document.body.appendChild(el);
+    const close = () => el.remove();
+    el.onclick = e => { if (e.target === el) close(); };
+    el.querySelector('#mClose').onclick = close;
+    const p = el.querySelector('#mPage'); if (p) p.onclick = () => { close(); renderStudentPage(sid, k === 'regular' ? 'lessons' : 'ledger'); };
+    const a = el.querySelector('#mAbs'); if (a) a.onclick = () => { close(); quickAbsence({ id: sid, name }, date, time); };
   });
 }
 /** 報告の送り残し（直近2週間）：unsent＝記録はあるが送っていない、failed＝最後の送信が失敗。LINE 未連携の家庭は数えない */
@@ -1352,10 +1499,11 @@ function renderAdminPicker(next) {
   const todayDow = '日月火水木金土'[new Date().getDay()];
   if (!days.includes(S.pickerDow)) S.pickerDow = days.includes(todayDow) ? todayDow : days[0];
 
-  let html = `<h2>生徒を選ぶ</h2>
-    <div class="pickbar"><select id="pDow" aria-label="曜日">${days.map(d => `<option value="${d}" ${d === S.pickerDow ? 'selected' : ''}>${d}曜日</option>`).join('')}</select><span class="room" id="pRoom"></span></div>
-    <input class="search" id="q" placeholder="氏名で探す（すべての曜日から）" autocomplete="off">
-    <div id="list" class="group"></div>`;
+  // 名前で探すのをいちばん上に（先生はたいてい名前を知っている）。曜日から選ぶのはその下
+  let html = `<div class="picker"><input class="search big" id="q" placeholder="氏名で探す（すべての曜日から）" autocomplete="off">
+    <h2><span>曜日から選ぶ</span><span class="room" id="pRoom"></span></h2>
+    <div class="pickbar"><div class="seg mini dowseg" id="pDow" role="radiogroup" aria-label="曜日">${days.map(d => `<button type="button" role="radio" aria-checked="${d === S.pickerDow}" data-dow="${d}">${d}</button>`).join('')}</div></div>
+    <div id="list" class="group"></div></div>`;
   $view.innerHTML = html;
   const $list = document.getElementById('list'), $room = document.getElementById('pRoom');
   const row = (s, right) => `<button class="cell" data-id="${esc(s.id)}"><span class="ct"><b>${esc(s.name)}</b><small>${esc(right)}</small></span><i class="chev"></i></button>`;
@@ -1375,40 +1523,71 @@ function renderAdminPicker(next) {
     }
     $list.querySelectorAll('[data-id]').forEach(b => b.onclick = () => (next || renderAdminStudent)(b.dataset.id));
   };
-  document.getElementById('pDow').onchange = e => { S.pickerDow = e.target.value; draw(); };
+  $view.querySelectorAll('#pDow [data-dow]').forEach(b => b.onclick = () => {
+    S.pickerDow = b.dataset.dow;
+    $view.querySelectorAll('#pDow [data-dow]').forEach(o => o.setAttribute('aria-checked', String(o === b)));
+    document.getElementById('q').value = ''; draw();
+  });
   document.getElementById('q').oninput = draw;
   draw();
+  document.getElementById('q').focus();
 }
 
-async function renderAdminStudent(studentId) {
-  enter('adminStudent', () => renderAdminStudent(studentId)); busy('読み込み中…');
-  const st = S.adminStudents.find(s => s.id === studentId) || { name: '' };
+/** 生徒のページ：どの画面から名前を押してもここへ来る。「授業の記録」「欠席・振替」「基本情報」をタブで切り替える。
+ *  いちばん使う「欠席を登録」は上に常に出す */
+const ST_TABS = [['lessons', '授業の記録'], ['ledger', '欠席・振替'], ['info', '基本情報']];
+function renderAdminStudent(studentId) { return renderStudentPage(studentId, 'ledger'); }
+function renderLessonHistory(studentId) { return renderStudentPage(studentId, 'lessons'); }
+async function renderStudentPage(studentId, tab) {
+  S.stTab = tab;
+  enter('student', () => renderStudentPage(studentId, S.stTab));
+  setWide(true);
+  const st = S.adminStudents.find(s => s.id === studentId) || { id: studentId, name: '', slots: [] };
+  // 子画面（欠席・振替の登録）の共通処理が参照する。同じ家庭の兄弟も入れておき、振替画面で「出席する人」を選べるようにする
+  const fam = st.familyId ? S.adminStudents.filter(x => x.familyId === st.familyId && x.id !== studentId) : [];
+  S.students = [{ id: studentId, name: st.name }, ...fam.map(x => ({ id: x.id, name: x.name }))];
+  S.cur = studentId;
+  const open = ((S.admin.overview || {}).summary || []).find(x => x.studentId === studentId);
+  const info = [(st.slots || []).map(x => `${x.dow} ${x.time}`).join('・') || 'コマ未登録', (st.courses || []).map(c => COURSE_NAME[c]).join('・'), fam.length ? `きょうだい：${fam.map(x => x.name).join('・')}` : '', st.leaving ? `${st.leaving}で退会予定` : ''].filter(Boolean).join('　／　');
+  $view.innerHTML = `<div class="stpage"><div class="sthead"><div><h3>${esc(st.name)}</h3><small>${esc(info)}</small></div><span class="sp"></span><button class="btn primary" id="goAbs">欠席を登録</button></div>
+    <nav class="ltabs" role="tablist" aria-label="生徒のページ">${ST_TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-sttab="${k}">${l}${k === 'ledger' && open ? `<span class="pend">振替待ち ${open.count}件</span>` : ''}</button>`).join('')}</nav>
+    <div id="stBody"><div class="loading">読み込み中…</div></div></div>`;
+  $view.querySelectorAll('[data-sttab]').forEach(b => b.onclick = () => { if (b.dataset.sttab === S.stTab) return; restoring = true; try { renderStudentPage(studentId, b.dataset.sttab); } finally { restoring = false; } });
+  document.getElementById('goAbs').onclick = () => { prefetchCandidates(studentId); renderAbsence(); };
+  const $b = document.getElementById('stBody');
+  const stale = () => !CURRENT || CURRENT.name !== 'student' || S.cur !== studentId || S.stTab !== tab;
+  if (tab === 'info') {
+    const slotText = (st.slots || []).map(x => `${x.dow} ${x.time}${x.from ? `（${x.from}から）` : ''}`).join('、') || '未登録';
+    let html = `<div class="narrow"><div class="group">${(st.slots || []).length ? `<button class="cell" id="goMove"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span><span class="cv">移動</span><i class="chev"></i></button>` : `<div class="cell static"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span></div>`}`;
+    if ((st.slots || []).length > 1 && !st.leaving) html += `<button class="cell" id="goDrop"><span class="ct"><b>コマを減らす</b><small>2コマ→1コマなど</small></span><i class="chev"></i></button>`;
+    html += `<div class="cell static"><span class="ct"><b>受講</b><small>${esc((st.courses || []).map(c => COURSE_NAME[c]).join('・') || '未設定（生徒マスタの「受講」列に CA / EG / CA,EG を入れてください）')}</small></span></div></div>`;
+    html += `<div class="group" style="margin-top:14px"><button class="cell" id="goPreview"><span class="ct"><b>この生徒の保護者画面を見る</b></span><i class="chev"></i></button>`;
+    html += st.leaving ? `<div class="cell static"><span class="ct"><b>${esc(st.leaving)}で退会予定</b></span></div></div>` : `<button class="cell" id="goLeave"><span class="ct"><b>退会の手続き</b></span><i class="chev"></i></button></div>`;
+    $b.innerHTML = html + '</div>';
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    on('goMove', () => renderMoveSlot(studentId)); on('goDrop', () => renderDropSlot(studentId)); on('goLeave', () => renderWithdraw(studentId)); on('goPreview', () => startPreview(studentId));
+    return;
+  }
+  if (tab === 'lessons') {
+    let h;
+    try { h = await api('lessonHistory', { studentId }); } catch (e) { if (!stale()) $b.innerHTML = '<div class="empty">読み込めませんでした</div>'; return fail(e); }
+    if (stale()) return;
+    $b.innerHTML = lessonHistoryHtml(h);
+    return;
+  }
   try {
     prefetchCandidates(studentId);   // 台帳と同時に、欠席の候補日も取りに行く
     const ledger = await api('ledgerOf', { studentId });
-    // 子画面の共通処理が参照する。同じ家庭の兄弟も入れておき、振替画面で「出席する人」を選べるようにする
-    const fam = st.familyId ? S.adminStudents.filter(x => x.familyId === st.familyId && x.id !== studentId) : [];
-    S.students = [{ id: studentId, name: st.name }, ...fam.map(x => ({ id: x.id, name: x.name }))];
-    S.ledger = ledger; S.cur = studentId; S.openCount = ledger.filter(r => r.status === '未振替').length;
-    const open = ledger.filter(r => r.status === '未振替').sort((a, b) => a.date.localeCompare(b.date));
+    if (stale()) return;
+    S.ledger = ledger; S.openCount = ledger.filter(r => r.status === '未振替').length;
+    const opened = ledger.filter(r => r.status === '未振替').sort((a, b) => a.date.localeCompare(b.date));
     const done = ledger.filter(r => r.status === '振替済').sort((a, b) => b.transferDate.localeCompare(a.transferDate));
-    let html = `<div class="adm">${esc(st.name)}さんの台帳</div>`;
-    const slotText = (st.slots || []).map(x => `${x.dow} ${x.time}${x.from ? `（${x.from}から）` : ''}`).join('、') || '未登録';
-    html += `<div class="group">${(st.slots || []).length ? `<button class="cell" id="goMove"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span><span class="cv">移動</span><i class="chev"></i></button>` : `<div class="cell static"><span class="ct"><b>通常のコマ</b><small>${esc(slotText)}</small></span></div>`}`;
-    if ((st.slots || []).length > 1 && !st.leaving) html += `<button class="cell" id="goDrop"><span class="ct"><b>コマを減らす</b><small>2コマ→1コマなど</small></span><i class="chev"></i></button>`;
-    html += `<div class="cell static"><span class="ct"><b>受講</b><small>${esc((st.courses || []).map(c => COURSE_NAME[c]).join('・') || '未設定（生徒マスタの「受講」列に CA / EG / CA,EG を入れてください）')}</small></span></div>`;
-    html += st.leaving ? `<div class="cell static"><span class="ct"><b>${esc(st.leaving)}で退会予定</b></span></div></div>` : `<button class="cell" id="goLeave"><span class="ct"><b>退会の手続き</b></span><i class="chev"></i></button></div>`;
-    html += `<h2><span>振替待ち</span>${open.length ? `<span>${open.length}件</span>` : ''}</h2>`;
-    html += `<div class="list">${open.length ? open.map(r => ticket(r)).join('') : `<div class="empty">振替待ちはありません</div>`}</div>`;
+    let html = `<div class="narrow"><h2 class="first"><span>振替待ち</span>${opened.length ? `<span>${opened.length}件</span>` : ''}</h2>`;
+    html += `<div class="list">${opened.length ? opened.map(r => ticket(r)).join('') : `<div class="empty">振替待ちはありません</div>`}</div>`;
     if (done.length) html += `<h2><span>振替済み</span></h2><div class="list">${done.slice(0, 10).map(r => ticket(r)).join('')}</div>`;
-    html += `<div class="dock"><button class="btn primary" id="goAbs">この生徒の欠席を登録</button></div>`;
-    $view.innerHTML = html;
-    document.getElementById('goAbs').onclick = () => renderAbsence();
-    const gm = document.getElementById('goMove'); if (gm) gm.onclick = () => renderMoveSlot(studentId);
-    const gl = document.getElementById('goLeave'); if (gl) gl.onclick = () => renderWithdraw(studentId);
-    const gd = document.getElementById('goDrop'); if (gd) gd.onclick = () => renderDropSlot(studentId);
-    $view.querySelectorAll('[data-act]').forEach(b => b.onclick = () => onTicketAction(b.dataset.act, b.dataset.id));
-  } catch (e) { fail(e); renderAdminHome(); }
+    $b.innerHTML = html + '</div>';
+    $b.querySelectorAll('[data-act]').forEach(b => b.onclick = () => onTicketAction(b.dataset.act, b.dataset.id));
+  } catch (e) { fail(e); if (!stale()) $b.innerHTML = '<div class="empty">読み込めませんでした</div>'; }
 }
 
 // ---------- 通常のコマを移動（管理者） ----------
@@ -2377,6 +2556,7 @@ async function renderTimetable(iso) {
   const from = weekStart(iso);
   S.ttWeek = from;
   enter('timetable', ttRedraw);
+  { const t0 = isoLocal(new Date()), to = plusDays(from, 6); if (!(S.lessonCtx >= from && S.lessonCtx <= to)) S.lessonCtx = t0 >= from && t0 <= to ? t0 : lessonDateNear(plusDays(from, -1), 1); }   // タブで授業記録へ移るときの日付
   setWide(true);
   busy('読み込み中…');
   let w;
@@ -2408,13 +2588,15 @@ async function renderTimetable(iso) {
     d.slots.forEach(sl => {
       const pres = sl.students.filter(s => !s.absent).length, free = Math.max(0, sl.capacity - pres);
       html += `<div class="ttslot"><div class="tth"><b>${esc(sl.time)}</b><span>${pres}/${sl.capacity}名</span>${free ? `<span class="free">空き${free}</span>` : '<span class="full">満員</span>'}</div><ul>`;
-      html += sl.students.map(s => `<li class="${s.absent ? 'abs' : s.kind === 'transfer' ? 'tr' : 'reg'}" title="${esc(s.absent ? '欠席' : s.kind === 'transfer' ? `振替（${s.fromLabel || ''}の分）` : '')}"><span>${esc(s.name)}</span>${s.absent ? '<small>欠席</small>' : s.kind === 'transfer' ? '<small>振替</small>' : ''}</li>`).join('');
+      html += sl.students.map(s => `<li class="${s.absent ? 'abs' : s.kind === 'transfer' ? 'tr' : 'reg'}" title="${esc(s.absent ? '欠席' : s.kind === 'transfer' ? `振替（${s.fromLabel || ''}の分）` : '')}"><button class="ttname" data-sid="${esc(s.id)}" data-date="${esc(d.date)}" data-time="${esc(sl.time)}" data-k="${s.absent ? 'abs' : esc(s.kind)}" data-name="${esc(s.name)}"><span>${esc(s.name)}</span></button>${s.absent ? '<small>欠席</small>' : s.kind === 'transfer' ? '<small>振替</small>' : ''}</li>`).join('');
       html += (free ? `<li class="emp">${'<i></i>'.repeat(free)}<span>空き ${free}席</span></li>` : '') + '</ul></div>';
     });
     html += '</section>';
   });
   html += '</div>';
   $view.innerHTML = html;
+  addLessonTabs('timetable');
+  bindTtNames();
   const go = d => { restoring = true; try { renderTimetable(d); } finally { restoring = false; } };
   document.getElementById('ttPrev').onclick = () => go(plusDays(from, -7));
   document.getElementById('ttNext').onclick = () => go(plusDays(from, 7));
@@ -2429,6 +2611,7 @@ async function renderTtSheet(iso) {
   const ym = iso.slice(0, 7);
   S.ttMonth = ym;
   enter('timetable', ttRedraw);
+  if (!S.lessonCtx || S.lessonCtx.slice(0, 7) !== ym) S.lessonCtx = lessonDateNear(plusDays(ym + '-01', -1), 1);
   setWide(true);
   busy('読み込み中…');
   const first = ym + '-01', last = isoLocal(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0));
@@ -2498,6 +2681,7 @@ async function renderTtSheet(iso) {
   });
   html += '</table></div>';
   $view.innerHTML = html;
+  addLessonTabs('timetable');
   const go = d => { restoring = true; try { renderTimetable(d); } finally { restoring = false; } };
   document.getElementById('tsPrev').onclick = () => go(addM(-1));
   document.getElementById('tsNext').onclick = () => go(addM(1));
@@ -2591,7 +2775,7 @@ const shortStage = key => { const s = stageOf(key); if (!s) return ''; if (key.s
 
 /** 1日の授業記録。時限ごとに、その日の生徒（振替で来る子・欠席の子も）を並べる。ごきょうだいは報告をまとめて作る */
 async function renderLessonDay(iso) {
-  S.lessonDate = iso;
+  S.lessonDate = iso; S.lessonCtx = iso;
   enter('lessonDay', () => renderLessonDay(S.lessonDate));
   setWide(true);
   busy('読み込み中…');
@@ -2613,12 +2797,11 @@ async function renderLessonDay(iso) {
     S.lessonTime = started.length ? started[started.length - 1] : times[0];
   }
   const cnt = sl => sl.students.filter(s => !s.absent).length;
-  let html = `<div class="lsbar"><label class="f" for="lsDate">授業日</label><input type="date" id="lsDate" value="${esc(iso)}">
+  let html = `<div class="lsbar"><button class="btn" id="lsPrev">‹ 前の授業日</button><input type="date" id="lsDate" value="${esc(iso)}" aria-label="授業日"><button class="btn" id="lsNext">次の授業日 ›</button>${iso !== isoLocal(new Date()) ? '<button class="btn quiet" id="lsToday">今日</button>' : ''}
     ${times.length ? `<label class="f" for="lsTime">時限</label><select id="lsTime" class="lstime">${day.slots.map(sl => `<option value="${esc(sl.time)}" ${sl.time === S.lessonTime ? 'selected' : ''}>${esc(sl.time)}（${cnt(sl)}名）</option>`).join('')}<option value="all" ${S.lessonTime === 'all' ? 'selected' : ''}>すべての時限</option></select>` : ''}
-    <span class="sp"></span><button class="btn" id="lsMonth">エモーションリレー</button><button class="btn primary" id="lsGenAll">入力済みの報告文をまとめて作る</button></div>`;
+    <span class="sp"></span><details class="tips"><summary>入力のしかた</summary><p>ステージは前回の続きを入れてあります。違うときだけ選び直してください。入力は自動で保存されます。メモは必要なときだけで構いません。ごきょうだいや、続けて2〜3コマ受ける子の報告は1通にまとめて作ります。名前を押すと生徒のページを開きます。</p></details>${day.slots.length ? '<button class="btn primary" id="lsGenAll">報告文をまとめて作る</button>' : ''}</div>`;
   html += '<div id="repPendBar"></div>';
-  html += `<p class="lead">ステージは前回の続きを入れてあります。違うときだけ選び直してください。入力は自動で保存されます。メモは必要なときだけで構いません。ごきょうだいは1通にまとめて作ります。</p>`;
-  if (!day.slots.length) html += `<div class="empty">${esc(fmtJa(iso))} は授業がありません</div>`;
+  if (!day.slots.length) html += `<div class="empty dead"><span>${esc(fmtJa(iso))} は授業がありません</span><span class="sp"></span><button class="btn" id="lsPrev2">‹ ${esc(fmtJa(lessonDateNear(iso, -1)))}</button><button class="btn primary" id="lsNext2">${esc(fmtJa(lessonDateNear(iso, 1)))} ›</button></div>`;
   day.slots.forEach(sl => {
     const present = sl.students.filter(s => !s.absent).length;
     html += `<section class="lsslot" data-time="${esc(sl.time)}" ${S.lessonTime === 'all' || S.lessonTime === sl.time ? '' : 'hidden'}><h2><span>${esc(sl.time)}</span><span>${present}名${present < sl.students.length ? `（欠席 ${sl.students.length - present}名）` : ''}</span></h2><div class="lsgrid"><div class="lshead"><span>生徒</span><span>コース</span><span>最後に取り組んだステージ</span><span>今日のステージ</span><span>結果</span><span>メモ（任意）</span><span>報告</span></div>`;
@@ -2629,10 +2812,14 @@ async function renderLessonDay(iso) {
   });
   $view.innerHTML = html;
   document.getElementById('lsDate').onchange = e => { if (e.target.value) { restoring = true; try { renderLessonDay(e.target.value); } finally { restoring = false; } } };
-  document.getElementById('lsMonth').onclick = () => renderLessonMonth(iso.slice(0, 7));
+  addLessonTabs('lessonDay');
+  const goDay = d => { restoring = true; try { renderLessonDay(d); } finally { restoring = false; } };
+  [['lsPrev', -1], ['lsNext', 1], ['lsPrev2', -1], ['lsNext2', 1]].forEach(([id, dir]) => { const b = document.getElementById(id); if (b) b.onclick = () => goDay(lessonDateNear(iso, dir)); });
+  const $td = document.getElementById('lsToday'); if ($td) $td.onclick = () => goDay(isoLocal(new Date()));
   const $t = document.getElementById('lsTime');
   if ($t) $t.onchange = () => { S.lessonTime = $t.value; $view.querySelectorAll('.lsslot').forEach(s => { s.hidden = !($t.value === 'all' || s.dataset.time === $t.value); }); };
-  document.getElementById('lsGenAll').onclick = async () => {
+  const $ga = document.getElementById('lsGenAll');
+  if ($ga) $ga.onclick = async () => {
     const targets = [...$view.querySelectorAll('.lsslot:not([hidden]) .lsrow:not(.absent), .lsslot:not([hidden]) .fam')].filter(r => r._gen && r._ready() && !r.querySelector('.rep textarea').value.trim());   // 表示中の時限だけ
     if (!targets.length) return toast('作る報告文はありません（ステージ未入力か、作成済み）');
     for (const r of targets) await r._gen();
@@ -2678,7 +2865,7 @@ function lastStagesHtml(st, course) {
 function lessonRowHtml(st, iso, time) {
   const id = rowId(st.id, time);
   const grp = S.lessonFam && S.lessonFam[grpKey(st)], sib = !!grp, solo = sib && grpSolo(grp);
-  if (st.absent) return `<div class="lsrow absent" id="${id}"><div class="nm"><b>${esc(st.name)}</b><span class="tag off">欠席</span><button class="link" data-hist>履歴</button></div><div class="abs-note">欠席のため記録はありません${sib && !solo ? '（ごきょうだいの報告には含めません）' : ''}</div></div>`;
+  if (st.absent) return `<div class="lsrow absent" id="${id}"><div class="nm"><button class="link nmlink" data-hist title="生徒のページを開く"><b>${esc(st.name)}</b></button><span class="tag off">欠席</span></div><div class="abs-note">欠席のため記録はありません${sib && !solo ? '（ごきょうだいの報告には含めません）' : ''}</div></div>`;
   const rec = st.record || {};
   const courses = st.courses.length ? st.courses : ['CA', 'EG'];
   const course = rec.course || st.lastCourse || courses[0];
@@ -2686,7 +2873,7 @@ function lessonRowHtml(st, iso, time) {
   const s = stageOf(stage);
   const off = rec.offNote != null ? rec.offNote : !!(st.next && st.next.off);
   return `<div class="lsrow" id="${id}">
-    <div class="nm"><b>${esc(st.name)}</b>${st.kind === 'transfer' ? '<span class="tag">振替</span>' : ''}${sib ? `<span class="tag sib">${solo ? '連続コマ' : 'きょうだい'}</span>` : ''}${!st.courses.length ? '<small class="warn-t">受講未設定</small>' : ''}<button class="link" data-hist>履歴</button></div>
+    <div class="nm"><button class="link nmlink" data-hist title="生徒のページを開く"><b>${esc(st.name)}</b></button>${st.kind === 'transfer' ? '<span class="tag">振替</span>' : ''}${sib ? `<span class="tag sib">${solo ? '連続コマ' : 'きょうだい'}</span>` : ''}${!st.courses.length ? '<small class="warn-t">受講未設定</small>' : ''}${st.kind === 'regular' ? '<button class="link abslink" data-absent>欠席にする</button>' : ''}</div>
     <div>${courses.length > 1 ? `<div class="seg mini" role="radiogroup">${courses.map(c => `<button type="button" role="radio" aria-checked="${c === course}" data-course="${c}">${c}</button>`).join('')}</div>` : `<span class="cbadge">${courses[0]}</span>`}</div>
     <div class="last">${lastStagesHtml(st, course)}</div>
     <div><select class="stg" aria-label="今日のステージ">${stageOptions(course, stage)}</select><small class="sum">${s ? esc(s.summary) : ''}</small>${!rec.stage && stage ? '<small class="auto">前回の続きを自動で入れました</small>' : ''}</div>
@@ -2772,6 +2959,7 @@ function bindLessonRow(st, iso, time) {
   if (!row) return;
   row.querySelector('[data-hist]').onclick = () => renderLessonHistory(st.id);
   if (st.absent) return;
+  const $ab = row.querySelector('[data-absent]'); if ($ab) $ab.onclick = () => quickAbsence(st, iso, time);
   const rec = Object.assign({ date: iso, time, studentId: st.id }, st.record || {});
   row._rec = rec; row._st = st;
   const $stg = row.querySelector('.stg'), $memo = row.querySelector('textarea.memo'), $hand = row.querySelector('textarea.handover'), $res = row.querySelector('input.resume'), $saved = row.querySelector('.saved'), $off = row.querySelector('[data-off]');
@@ -2974,13 +3162,17 @@ async function renderLessonMonth(ym, loaded) {
   const todayDow = dowOf(today);
   if (!DOWS.includes(S.relayDow)) S.relayDow = DOWS.includes(todayDow) && count(todayDow) ? todayDow : DOWS.find(d => count(d)) || '火';
   const dow = S.relayDow;
+  {   // タブで授業記録・時間割へ移るときの日付：この月・この曜日の、今日までで最後の授業日（なければ最初の日）
+    const ds = []; for (let d = ym + '-01'; d.slice(0, 7) === ym; d = plusDays(d, 1)) if (dowOf(d) === dow) ds.push(d);
+    if (!(S.lessonCtx && S.lessonCtx.slice(0, 7) === ym && dowOf(S.lessonCtx) === dow)) S.lessonCtx = ds.filter(d => d <= today).pop() || ds[0];
+  }
   const times = Object.keys(byDow[dow]).sort((a, b) => mins(a) - mins(b));
   times.forEach(t => byDow[dow][t].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'regular' ? -1 : 1) || a.s.name.localeCompare(b.s.name, 'ja')));
   const rows = times.flatMap(t => byDow[dow][t]);
   const cols = Math.max(4, ...rows.map(r => r.s.lessons.length));
   let html = `<div class="lsbar"><label class="f" for="lsYm">月</label><input type="month" id="lsYm" value="${esc(ym)}">
     <div class="seg mini sortseg dowseg" role="radiogroup" aria-label="曜日">${DOWS.map(d => `<button type="button" role="radio" aria-checked="${d === dow}" data-dow="${d}">${d}<small>${count(d)}名</small></button>`).join('')}</div>
-    <span class="sp"></span><span class="note">セルを押すとその回の記録を書けます。名前を押すと履歴を開きます</span></div>
+    <span class="sp"></span><span class="note">セルを押すとその回の記録を書けます。名前を押すと生徒のページを開きます</span></div>
   <div class="ttlegend"><span><i class="lg reg"></i>${dow}曜日の回</span><span><i class="lg oth"></i>ほかの曜日の回</span><span><i class="lg tr"></i>振替で来た回</span><span><i class="lg abs"></i>欠席</span></div>`;
   if (!rows.length) html += `<div class="empty">${dow}曜日の生徒はいません</div>`;
   else {
@@ -3006,6 +3198,7 @@ async function renderLessonMonth(ym, loaded) {
     html += '</table></div>';
   }
   $view.innerHTML = html;
+  addLessonTabs('lessonMonth');
   const again = () => { restoring = true; try { renderLessonMonth(S.lessonYm); } finally { restoring = false; } };
   document.getElementById('lsYm').onchange = e => { if (e.target.value) { S.lessonYm = e.target.value; again(); } };
   $view.querySelectorAll('[data-dow]').forEach(b => b.onclick = () => { S.relayDow = b.dataset.dow; restoring = true; try { renderLessonMonth(ym, m); } finally { restoring = false; } });
@@ -3075,18 +3268,15 @@ function relayCellSheet(s, l, redraw) {
 }
 
 /** 生徒ごとの授業記録の履歴（月をまたいでさかのぼる）。上に CA・EG それぞれの最後のステージを出す */
-async function renderLessonHistory(studentId) {
-  enter('lessonHistory', () => renderLessonHistory(studentId));
-  setWide(true);
-  busy('読み込み中…');
-  let h;
-  try { h = await api('lessonHistory', { studentId }); } catch (e) { fail(e); return goBack(); }
+/** 生徒のページの「授業の記録」：最後に取り組んだステージ、回ごとの記録・メモ・送信の記録 */
+function lessonHistoryHtml(h) {
   const lastBy = {};
   h.records.forEach(r => { if (r.stage && !lastBy[r.course]) lastBy[r.course] = r; });
-  let html = `<h2><span>${esc(h.name || '')}さんの授業記録</span><span>${h.records.length}回</span></h2>`;
+  let html = '';
   const ngs = h.records.filter(r => (r.sendLog || []).length && !r.sendLog[r.sendLog.length - 1].ok);
   if (ngs.length) html += `<div class="adm">送信できなかった報告が ${ngs.length}件あります（${ngs.map(r => esc(fmtJa(r.date))).join('、')}）。内容を確認し、授業記録の画面から送り直すか、コピーして送ってください。</div>`;
   if (Object.keys(lastBy).length) html += `<div class="lasts">${Object.keys(lastBy).sort().map(c => `<div class="lastc cur"><span class="cb">${c}</span>最後に取り組んだステージ <b>${esc(stageOf(lastBy[c].stage)?.label || '')}</b><small>${esc(fmtJa(lastBy[c].date))}</small></div>`).join('')}</div>`;
+  html += `<h2 class="first"><span>授業の記録</span><span>${h.records.length}回</span></h2>`;
   if (!h.records.length) html += `<div class="empty">まだ記録がありません</div>`;
   html += `<div class="hist">${h.records.map(r => {
     const s = stageOf(r.stage);
@@ -3097,7 +3287,7 @@ async function renderLessonHistory(studentId) {
       ${r.resume ? '<div class="hm rs"><b>保存データあり</b></div>' : ''}
       ${sendLogHtml(r)}</div>`;
   }).join('')}</div>`;
-  $view.innerHTML = html;
+  return html;
 }
 
 // =============================================================
@@ -3216,7 +3406,7 @@ function mockLessons(action, p, st, wait) {
       time, students: times[time].map(({ s, kind }) => {
         const rec = L[key(p.date, time, s.id)] || null;
         // 欠席の例：伊藤ひなたは今日、山田次郎は2週間後の土曜
-        const absent = !!(rec && rec.absent) || (s.id === 'S017' && p.date === isoLocal(t)) || (s.id === 'S002' && p.date === plus(isoLocal(t), 16)) || xfersOf(p.date.slice(0, 7)).some(x => x.id === s.id && x.absDate === p.date && x.absTime === time);
+        const absent = !!(rec && rec.absent) || mockAbsent(s.id, p.date, time) || (s.id === 'S017' && p.date === isoLocal(t)) || (s.id === 'S002' && p.date === plus(isoLocal(t), 16)) || xfersOf(p.date.slice(0, 7)).some(x => x.id === s.id && x.absDate === p.date && x.absTime === time);
         return { id: s.id, name: s.name, familyId: s.familyId || '', kind, absent, courses: s.courses || [], record: absent ? null : rec, next: nextOf(p.date), lineTo: mockLineTo(s), ...lastOf(s.id, p.date), handover: handoverOf(s.id, p.date), resume: resumeOf(s.id, p.date) };
       }),
     }));
@@ -3275,7 +3465,7 @@ function mockLessons(action, p, st, wait) {
         if (off.has(iso)) continue;
         s.slots.filter(x => x.dow === dow).forEach(x => {
           const r = L[key(iso, x.time, s.id)] || {};
-          const absent = !!r.absent || xf.some(z => z.id === s.id && z.absDate === iso && z.absTime === x.time);
+          const absent = !!r.absent || mockAbsent(s.id, iso, x.time) || xf.some(z => z.id === s.id && z.absDate === iso && z.absTime === x.time);
           lessons.push({ date: iso, time: x.time, kind: 'regular', absent, stage: absent ? '' : r.stage || '', clear: absent ? '' : r.clear || '', memo: absent ? '' : r.memo || '', handover: absent ? '' : r.handover || '', resume: absent ? false : !!r.resume, ...sendOf(r) });
         });
         xf.filter(z => z.id === s.id && z.date === iso).forEach(z => {
@@ -3369,7 +3559,7 @@ function mockTimetable(p, st) {
     if (dow === 1) continue;   // 月曜は定休
     if (off.has(date)) { days.push({ date, closed: true, closedName: '教室休み', slots: [] }); continue; }
     const slots = (SLOTS[dow] || []).map(time => {
-      const students = roster[`${dow}|${time}`].map(s => ({ id: s.id, name: s.name, kind: 'regular', absent: (s.id === 'S017' && date === today) || (s.id[0] === 'G' && hash(date + s.id) % 8 === 0) }));   // 欠席の例（授業記録のモックと食い違わないよう、架空で足した子だけ）
+      const students = roster[`${dow}|${time}`].map(s => ({ id: s.id, name: s.name, kind: 'regular', absent: mockAbsent(s.id, date, time) || (s.id === 'S017' && date === today) || (s.id[0] === 'G' && hash(date + s.id) % 8 === 0) }));   // 欠席の例（授業記録のモックと食い違わないよう、架空で足した子だけ）
       const pres = students.filter(s => !s.absent).length;
       if (pres < CAP[DJ[dow]] && hash(date + time) % 3 === 0) {   // 振替で来る子の例（別の時限の子）
         const k = Object.keys(roster)[hash(time + date) % Object.keys(roster).length], from = roster[k][0];
@@ -3383,6 +3573,9 @@ function mockTimetable(p, st) {
 }
 /** モック：曜日ごとの定員（「定員の設定」で書き換わる。再読み込みで元に戻る） */
 const mockCaps = { 火: 6, 水: 8, 木: 8, 金: 6, 土: 10, 日: 8 };
+/** モック：先生の画面から登録した欠席（授業記録・時間割・エモーションリレー・台帳に出す。再読み込みで消える） */
+const mockAbsent = (id, date, time) => (window.__mockAbs || []).some(x => x.studentId === id && x.date === date && x.time === time);
+const mockAbsOf = id => (window.__mockAbs || []).filter(x => x.studentId === id).map((x, i) => ({ id: `Q${i}-${id}`, studentId: id, date: x.date, dateLabel: fmtJa(x.date), time: x.time, status: '未振替', attendStudentId: '', attendStudentName: '', transferDate: '', transferDateLabel: '', transferTime: '', notes: '' }));
 function mockAdmin(action, p) {
   const wait = v => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v))), 300));
   if (action === 'egCurriculum') return wait(mockEg());
@@ -3444,9 +3637,15 @@ function mockAdmin(action, p) {
     return wait({ code: times.length ? 'OK' : 'NO_DATE', date: p.date, label: fmtJa(p.date), past: false, slots });
   }
   if (action === 'integrity') return wait([{ id: 'A9', who: '鈴木一郎', msg: '9/1(火) 17:00 の欠席セル（2026年9月!D14）の中身が「鈴木二郎CA」でずれています' }]);
-  if (action === 'ledgerOf') return wait([
+  if (action === 'absence') {
+    const A = window.__mockAbs || (window.__mockAbs = []);
+    if (A.some(x => x.studentId === p.studentId && x.date === p.date && x.time === p.time)) return wait({ code: 'DUPLICATE' });
+    A.push({ studentId: p.studentId, date: p.date, time: p.time });
+    return wait({ code: 'OK', ttCode: 'OK' });
+  }
+  if (action === 'ledgerOf') return wait(mockAbsOf(p.studentId).concat([
     { id: 'A1', studentId: p.studentId, date: '2026-08-29', dateLabel: '8/29(土)', time: '10:30', status: '未振替', attendStudentId: '', attendStudentName: '', transferDate: '', transferDateLabel: '', transferTime: '', notes: '' },
-  ]);
+  ]));
   return mockApiBase(action, p);
 }
 </script>
