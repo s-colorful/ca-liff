@@ -119,6 +119,15 @@
   .chip{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;vertical-align:1px}
   .chip.open{background:var(--open-bg);color:var(--open-fg)}
   .chip.done{background:var(--done-bg);color:var(--done-fg)}
+  .chip.dl{background:var(--muted);color:var(--sub)}
+  .chip.soon{background:var(--cancel-tint);color:var(--danger)}
+  .chip.exp{background:var(--muted);color:var(--faint)}
+  .ticket .note{margin-top:4px;font-size:12px;color:var(--sub)}
+  .rulenote{margin-bottom:16px;padding:12px 14px;border-radius:var(--r-s);background:var(--notice-tint);color:var(--notice);font-size:13px;line-height:1.7}
+  .rulenote summary{cursor:pointer;font-weight:700}
+  .rulenote ul{margin:8px 0 4px;padding-left:1.2em;color:var(--ink)}
+  .rulenote .link{font-size:12px}
+  .rulewarn{margin:0 0 10px}
 
   /* ===== 欠席する日の選択 ===== */
   .row{position:relative;display:flex;align-items:center;gap:14px;min-height:52px;padding:12px 16px;cursor:pointer}
@@ -564,6 +573,16 @@
   .tips summary::before{content:"？ "}
   .tips p{position:absolute;right:0;top:34px;z-index:6;width:360px;margin:0;padding:12px 14px;border-radius:var(--r-s);background:var(--surface);box-shadow:0 8px 28px rgba(20,22,30,.14),var(--shadow);color:var(--ink);line-height:1.7}
   .empty.dead{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+  .rulespage{max-width:900px;margin:0 auto}
+  .rule{margin-bottom:10px;padding:14px 18px;border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+  .rule h3{display:flex;align-items:center;gap:10px;margin:0;font-size:16px}
+  .rule .no{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent-tint);color:var(--accent);font-size:13px}
+  .rule p{margin:8px 0 0 34px;white-space:pre-wrap;line-height:1.8}
+  .redit{margin-bottom:10px;padding:12px;border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
+  .redit .rh{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .redit .rt{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-s);font-weight:700}
+  .redit .rb{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-s);line-height:1.7;resize:vertical}
+  .rsave{margin-top:16px}
 </style>
 </head>
 <body>
@@ -586,6 +605,31 @@ const MOCK = window.__MOCK__ === true || /[?&]mock=1/.test(location.search) || (
 // API 層（LIFF → GAS）
 // =============================================================
 let idToken = null;
+// ---------- ID トークンの期限切れ対策（2026-12-18） ----------
+// PC などブラウザで開くと、LIFF はログイン時の ID トークンを端末に残し、期限（約1時間）が切れても getIDToken() がそのまま返す。
+// そのままサーバーに送ると「IDトークンの検証に失敗しました」になるため、期限が近い・切れたときはログインし直して新しいトークンを取る。
+const RELOGIN_KEY = 'relogin.at';
+function tokenExpMs() { try { const d = liff.getDecodedIDToken(); return d && d.exp ? d.exp * 1000 : 0; } catch (e) { return 0; } }
+/** 期限切れ（または5分以内に切れる）か */
+function tokenStale() {
+  if (MOCK || typeof liff === 'undefined' || !idToken) return false;
+  const t = liff.getIDToken(); if (t) idToken = t;   // LINE アプリ内では開き直すと新しくなっていることがある
+  const exp = tokenExpMs();
+  return !!exp && exp < Date.now() + 5 * 60000;
+}
+/** ログインし直す（ページを移動する）。1分以内に一度やり直していたら、繰り返さずに false を返す */
+function reloginForToken() {
+  let last = 0;
+  try { last = +window.sessionStorage.getItem(RELOGIN_KEY) || 0; } catch (e) { /* 保存できない環境 */ }
+  if (Date.now() - last < 60000) return false;
+  try { window.sessionStorage.setItem(RELOGIN_KEY, String(Date.now())); } catch (e) { /* 保存できない環境 */ }
+  $view.innerHTML = '<div class="loading">ログインの有効期限が切れたため、LINEにログインし直しています…</div>';
+  if (liff.isInClient && liff.isInClient()) { location.reload(); return true; }   // LINE アプリ内は開き直せば新しいトークンになる
+  try { liff.logout(); } catch (e) { /* ログアウトできなくてもログインへ進む */ }
+  liff.login({ redirectUri: location.href });
+  return true;
+}
+const isTokenError = e => /IDトークンの検証に失敗/.test(String(e && e.message));
 /** 一定時間で終わらない処理をエラーにする（どこで止まったか画面に出すため） */
 function withTimeout(promise, ms, label) {
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(label)), ms))]);
@@ -608,6 +652,8 @@ const hms = d => d.toTimeString().slice(0, 8);   // Apps Script は起動直後�
 const READ_ACTIONS = ['curriculumText', 'egCurriculum', 'home', 'dayRoster', 'candidates', 'transferDates', 'availability', 'ledgerOf', 'adminOverview', 'adminStudents', 'previewHome', 'integrity', 'enrollOptions', 'planMove', 'planEnroll', 'planWithdraw', 'planDropSlot'];
 async function api(action, params = {}) {
   if (MOCK) return mockApi(action, params);
+  // 送る前に期限を確かめ、切れていればログインし直す（移動するので、この呼び出しは終わらせない）
+  if (tokenStale() && reloginForToken()) return new Promise(() => {});
   const body = { action, params, idToken };
   if (window.google && google.script && google.script.run) {
     return new Promise((res, rej) => google.script.run
@@ -621,6 +667,8 @@ async function api(action, params = {}) {
     try {
       return await callServer(action, body, isRead ? READ_TRY_MS : API_TIMEOUT_MS);
     } catch (e) {
+      // サーバーでトークンが通らなかったとき（処理はされていない）は、ログインし直す
+      if (isTokenError(e) && typeof liff !== 'undefined' && reloginForToken()) return new Promise(() => {});
       const transient = /^(TIMEOUT|BAD_RESPONSE|NETWORK):/.test(e.message);
       if (!transient) throw e;
       // 書き込みは、サーバーでは処理が済んでいて結果だけ受け取れなかった可能性がある。やり直さず「確認してください」にする
@@ -686,7 +734,7 @@ const TITLES = {
   adminHome: 'ホーム', timetable: '授業', lessonDay: '授業', lessonMonth: '授業', student: '生徒のページ', picker: '生徒を選ぶ',
   transferCheck: '振替チェック', membership: '入会・退会処理', enroll: '入会の登録', withdraw: '退会の手続き', move: 'コマの移動', dropSlot: 'コマを減らす',
   absence: '欠席の登録', transfer: '振替の登録', curriculum: 'カリキュラム', curDetail: 'カリキュラム', curGloss: '用語', egDetail: 'カリキュラム',
-  curEdit: 'カリキュラムの編集', catEdit: 'カリキュラムの編集', egEdit: 'カリキュラムの編集', day: '日別の出欠', integrity: '整合チェック',
+  curEdit: 'カリキュラムの編集', catEdit: 'カリキュラムの編集', egEdit: 'カリキュラムの編集', day: '日別の出欠', integrity: '整合チェック', lessonRules: '授業の進め方', rulesEdit: '授業の進め方の編集',
 };
 /** 見出しと「戻る」の行き先の名前を、今の画面に合わせる */
 function setTitle() {
@@ -794,7 +842,9 @@ function renderHome() {
   html += nx.length
     ? `<div class="next"><div class="first">${esc(nx[0].label)} ${esc(nx[0].time)}${tag(nx[0])}</div>${nx.length > 1 ? `<div class="rest">${nx.slice(1).map(l => `<span>${esc(l.label)} ${esc(l.time)}${tag(l)}</span>`).join('')}</div>` : ''}</div>`
     : `<div class="empty">予定されている授業がありません</div>`;
+  html = ruleNoticeHtml() + html;
   html += `<h2><span>振替がまだの欠席</span>${open.length ? `<span>${open.length}件</span>` : ''}</h2>`;
+  if (ruleActive() && openActiveCount(S.cur) > TRANSFER_RULE.max) html += `<div class="warn rulewarn">振替待ちが${openActiveCount(S.cur)}回になっています。古いものから期限が来るので、早めに振替を入れてください。</div>`;
   html += open.length ? `<div class="list">${open.map(r => ticket(r)).join('')}</div>` : `<div class="list"><div class="empty">振替待ちの欠席はありません</div></div>`;
   if (done.length) {
     html += `<h2><span>振替が決まっている欠席</span><span>${done.length}件</span></h2><div class="list">${done.map(r => ticket(r)).join('')}</div>`;
@@ -808,6 +858,7 @@ function renderHome() {
 
   $view.querySelectorAll('.tab').forEach(b => b.onclick = () => { S.cur = b.dataset.id; renderHome(); });
   document.getElementById('goAbs').onclick = () => renderAbsence();
+  const rs = document.getElementById('ruleSim'); if (rs) rs.onclick = () => { S.ruleSim = S.ruleSim ? '' : '2027-05-20'; renderHome(); };
   $view.querySelectorAll('[data-act]').forEach(b => b.onclick = () => onTicketAction(b.dataset.act, b.dataset.id));
   maybeStartTour();
 }
@@ -972,16 +1023,57 @@ function startTour() {
   show();
 }
 
+// ---------- 振替の新ルール（2027-04-01 施行。2026-12-17・18 本人決定） ----------
+// 振替は欠席日から2か月後の同じ日まで。振替待ちを貯められるのは2回まで（3回目の欠席も受け付け、期限で整理する＝案A）。
+// 3/31 までの欠席で振替がまだのものは 5/31 まで。
+const TRANSFER_RULE = { from: '2027-04-01', months: 2, legacyUntil: '2027-05-31', max: 2 };
+/** ルールの判定に使う「今日」。モックだけ「4月以降の見え方」を試せる（S.ruleSim） */
+function ruleToday() { return (MOCK && S.ruleSim) || isoLocal(new Date()); }
+function ruleActive() { return ruleToday() >= TRANSFER_RULE.from; }
+/** 欠席日から振替の期限（2か月後の同じ日。その日がない月は月末）。施行前の欠席は 5/31 */
+function transferDeadline(absIso) {
+  if (!absIso) return '';
+  if (absIso < TRANSFER_RULE.from) return TRANSFER_RULE.legacyUntil;
+  const [y, m, d] = absIso.split('-').map(Number);
+  const last = new Date(y, m - 1 + TRANSFER_RULE.months + 1, 0).getDate();
+  return isoLocal(new Date(y, m - 1 + TRANSFER_RULE.months, Math.min(d, last)));
+}
+function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00') - new Date(a + 'T00:00')) / 86400000); }
+/** 期限の表示（今日と年が違えば年も出す） */
+function dlLabel(iso) { const md = `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}`; return iso.slice(0, 4) === ruleToday().slice(0, 4) ? md : `${+iso.slice(0, 4)}年${md}`; }
+function isExpired(r) { const dl = transferDeadline(r.date); return !!dl && r.status === '未振替' && ruleToday() > dl; }
+/** 振替待ちの期限のチップ（2週間を切ったら残り日数） */
+function deadlineChip(r) {
+  const dl = transferDeadline(r.date); if (!dl) return '';
+  const left = daysBetween(ruleToday(), dl);
+  if (left < 0) return `<span class="chip exp">期限切れ（${dlLabel(dl)}まで）</span>`;
+  if (left <= 14) return `<span class="chip soon">${dlLabel(dl)}まで・あと${left}日</span>`;
+  return `<span class="chip dl">${dlLabel(dl)}まで</span>`;
+}
+/** 生徒の、期限内の振替待ちの数 */
+function openActiveCount(sid) { return S.ledger.filter(r => r.studentId === sid && r.status === '未振替' && !isExpired(r)).length; }
+const ruleOverText = n => `振替待ちが${n}回になります。古いものから期限が来るので、早めに振替を入れてください。`;
+/** ホームのお知らせ（施行前から 5/31 まで出す） */
+function ruleNoticeHtml() {
+  if (ruleToday() > TRANSFER_RULE.legacyUntil) return '';
+  const on = ruleActive();
+  return `<details class="rulenote"${on ? '' : ' open'}><summary>${on ? '4月から振替のルールが変わりました' : '2027年4月から振替のルールが変わります'}</summary>
+    <ul><li>振替は、欠席した日から<b>2か月後の同じ日まで</b>に受けてください（例：4/10 の欠席は 6/10 まで）。期限を過ぎると振替できなくなります。</li>
+    <li>振替待ちを貯められるのは<b>2回まで</b>です。3回目以降も欠席のご連絡はこれまでどおりお受けします。古いものから期限が来るので、早めに振替を入れてください。</li>
+    <li>3月31日までの欠席で振替がまだのものは、<b>2027年5月31日まで</b>です。</li></ul>
+    ${MOCK ? `<button type="button" class="link" id="ruleSim">（モック）${S.ruleSim ? '今日の日付の見え方に戻す' : '施行後（2027/5/20）の見え方を試す'}</button>` : ''}</details>`;
+}
 function ticket(r) {
   const done = r.status === '振替済';
+  const expired = isExpired(r), parent = !S.admin || S.preview;
   const other = r.attendStudentId && r.attendStudentId !== r.studentId ? `（${esc(r.attendStudentName)}さんが出席）` : '';
   const title = done ? `${esc(r.dateLabel)} ${esc(r.time)} の欠席` : `${esc(r.dateLabel)} ${esc(r.time)}`;
   const sub = done
     ? `<span class="chip done">振替済</span><span class="arrow" aria-hidden="true">→</span><b>${esc(r.transferDateLabel)} ${esc(r.transferTime)}</b> に振替${other}`
-    : `<span class="chip open">振替待ち</span>`;
+    : `<span class="chip open">振替待ち</span>${deadlineChip(r)}${expired && parent ? `<div class="note">期限が過ぎたため振替できません。ご事情があるときは教室にご相談ください。</div>` : ""}`;
   const main = done
     ? `<button class="btn" data-act="change" data-id="${esc(r.id)}">変更</button>`
-    : `<button class="btn primary" data-act="transfer" data-id="${esc(r.id)}">振替を入れる</button>`;
+    : expired && parent ? "" : `<button class="btn primary" data-act="transfer" data-id="${esc(r.id)}">振替を入れる</button>`;
   const second = done
     ? `<button class="link" data-act="cancelTransfer" data-id="${esc(r.id)}">振替を取り消す</button>`
     : `<button class="link" data-act="cancelAbsence" data-id="${esc(r.id)}">欠席を取り消す</button>`;
@@ -1083,7 +1175,11 @@ async function renderAbsence() {
     const text = family
       ? list.map(p => `${byDate[p.date].label} ${p.time} ${nameOf(p.sid)}`).join('\n')
       : list.map(p => `${byDate[p.date].label} ${p.time}`).join('、');
-    confirmSheet('この内容で連絡します', text, '欠席を連絡する', async () => {
+    // 新ルール（施行後）：振替待ちが2回を超えるときは知らせる。欠席の連絡は止めない（案A）
+    const after = sid => openActiveCount(sid) + list.filter(p => (p.sid || S.cur) === sid).length;
+    const over = ruleActive() ? [...new Set(list.map(p => p.sid || S.cur))].filter(sid => after(sid) > TRANSFER_RULE.max) : [];
+    const overText = over.map(sid => '\n\n' + (family ? nameOf(sid) + 'さんは' : '') + ruleOverText(after(sid))).join('');
+    confirmSheet('この内容で連絡します', text + overText, '欠席を連絡する', async () => {
       const notes = document.getElementById('notes').value.trim();
       let ok = 0, dup = 0;
       for (const p of list) {
@@ -1104,8 +1200,12 @@ async function renderTransfer(r) {
   try { dates = await api('transferDates'); } catch (e) { fail(e); return renderHome(); }
   const st = S.students.find(s => s.id === r.studentId);
   const siblings = S.students.filter(s => s.id !== r.studentId);
+  // 振替の期限（新ルール）。保護者は期限より後の日を選べない（過去の日の記録は従来どおり）。先生は選べる
+  const dl = transferDeadline(r.date);
+  if (dl && (!S.admin || S.preview)) { const t0 = dates.today || isoLocal(new Date()); dates = { ...dates, dates: dates.dates.filter(d => d < t0 || d <= dl) }; }
   let html = `<h2>${esc(r.dateLabel)} ${esc(r.time)} 欠席の振替先</h2>
-    ${r.status === '振替済' ? `<p class="lead">現在：${esc(r.transferDateLabel)} ${esc(r.transferTime)}</p>` : ''}`;
+    ${r.status === '振替済' ? `<p class="lead">現在：${esc(r.transferDateLabel)} ${esc(r.transferTime)}</p>` : ''}
+    ${dl ? `<p class="lead">振替の期限：<b>${esc(dlLabel(dl))}</b>まで${S.admin && !S.preview ? '（先生は期限後の日も選べます）' : ''}</p>` : ''}`;
   if (siblings.length) {
     html += `<label class="f" for="attend">出席する生徒</label><select id="attend">
       <option value="${esc(r.studentId)}">${esc(st.name)}（本人）</option>${siblings.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>`;
@@ -1248,7 +1348,7 @@ function renderAdminHome() {
   </div><div>
     <h2 class="first">授業</h2><div class="group">${cell('timetable', '時間割')}${cell('lesson', '授業記録・報告')}${cell('lessonMonth', 'エモーションリレー')}</div>
     <h2>生徒</h2><div class="group">${cell('proxy', '生徒を探す（欠席・振替の登録）')}${cell('transferCheck', '振替チェック')}${cell('membership', '入会・退会処理')}</div>
-    <h2>メンテナンス</h2><div class="group">${cell('curriculum', 'カリキュラム一覧')}${cell('preview', '保護者画面のプレビュー')}</div>
+    <h2>メンテナンス</h2><div class="group">${cell('curriculum', 'カリキュラム一覧')}${cell('lessonRules', '授業の進め方')}${cell('preview', '保護者画面のプレビュー')}</div>
   </div></div>`;
   $view.querySelectorAll('[data-adm]').forEach(b => b.onclick = () => {
     const a = b.dataset.adm;
@@ -1259,6 +1359,7 @@ function renderAdminHome() {
     if (a === 'proxy') return renderAdminPicker();
     if (a === 'membership') return renderMembership();
     if (a === 'curriculum') return renderCurriculum();
+    if (a === 'lessonRules') return renderLessonRules();
     if (a === 'preview') return renderAdminPicker(startPreview);
   });
   document.getElementById('tdOpen').onclick = () => renderLessonDay(today);
@@ -1353,6 +1454,56 @@ function bindTtNames() {
     const p = el.querySelector('#mPage'); if (p) p.onclick = () => { close(); renderStudentPage(sid, k === 'regular' ? 'lessons' : 'ledger'); };
     const a = el.querySelector('#mAbs'); if (a) a.onclick = () => { close(); quickAbsence({ id: sid, name }, date, time); };
   });
+}
+/** 授業の進め方（CA・EG それぞれ。先生向け）：見出しと内容の項目を順に並べる。
+ *  中身は先生がアプリで編集する（本番の保存先はシート「授業の進め方」：コース, 順番, 見出し, 内容。先生はシートを直接さわらない） */
+async function renderLessonRules(course) {
+  S.rulesCourse = course || S.rulesCourse || 'CA';
+  enter('lessonRules', () => renderLessonRules(S.rulesCourse));
+  setWide(true);
+  busy('読み込み中…');
+  let all;
+  try { all = await api('lessonRules'); } catch (e) { fail(e); return goBack(); }
+  if (!CURRENT || CURRENT.name !== 'lessonRules') return;
+  const c = S.rulesCourse, items = all[c] || [], upd = (all.updatedAt || {})[c];
+  let html = `<div class="rulespage"><nav class="ltabs" role="tablist" aria-label="コース">${['CA', 'EG'].map(k => `<button type="button" role="tab" aria-selected="${k === c}" data-rc="${k}">${COURSE_NAME[k]}</button>`).join('')}</nav>
+    <div class="lsbar"><span class="note">${upd ? `最終更新 ${esc(upd)}` : ''}</span><span class="sp"></span><button class="btn" id="rEdit">編集する</button></div>`;
+  html += items.length
+    ? `<div class="rules">${items.map((it, i) => `<section class="rule"><h3><span class="no">${i + 1}</span>${esc(it.title)}</h3>${it.body ? `<p>${esc(it.body)}</p>` : ''}</section>`).join('')}</div>`
+    : `<div class="empty">${COURSE_NAME[c]}の授業の進め方は、まだ登録されていません。「編集する」から項目を追加できます。</div>`;
+  $view.innerHTML = html + '</div>';
+  $view.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { if (b.dataset.rc === c) return; restoring = true; try { renderLessonRules(b.dataset.rc); } finally { restoring = false; } });
+  document.getElementById('rEdit').onclick = () => renderRulesEdit(c, items);
+}
+/** 授業の進め方の編集：項目（見出し＋内容）の追加・削除・並べ替え */
+function renderRulesEdit(c, items) {
+  enter('rulesEdit', () => renderRulesEdit(c, items));
+  setWide(true);
+  const row = it => `<div class="redit"><div class="rh"><input class="rt" value="${esc(it.title || '')}" placeholder="見出し（例：授業のはじめに）" aria-label="見出し">
+    <button type="button" class="btn quiet small" data-up title="上へ">↑</button><button type="button" class="btn quiet small" data-down title="下へ">↓</button><button type="button" class="btn quiet small" data-del>削除</button></div>
+    <textarea class="rb" rows="4" placeholder="内容" aria-label="内容">${esc(it.body || '')}</textarea></div>`;
+  $view.innerHTML = `<div class="rulespage"><h2 class="first"><span>${COURSE_NAME[c]}の授業の進め方</span></h2>
+    <div id="rList">${(items.length ? items : [{}]).map(row).join('')}</div>
+    <button type="button" class="btn" id="rAdd">＋ 項目を追加</button>
+    <div class="lsbar rsave"><span class="sp"></span><button class="btn" id="rCancel">やめる</button><button class="btn primary" id="rSave">保存する</button></div></div>`;
+  const $l = document.getElementById('rList');
+  $l.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const r = b.closest('.redit');
+    if (b.hasAttribute('data-del')) r.remove();
+    else if (b.hasAttribute('data-up') && r.previousElementSibling) $l.insertBefore(r, r.previousElementSibling);
+    else if (b.hasAttribute('data-down') && r.nextElementSibling) $l.insertBefore(r.nextElementSibling, r);
+  };
+  document.getElementById('rAdd').onclick = () => { $l.insertAdjacentHTML('beforeend', row({})); const ts = $l.querySelectorAll('.rt'); ts[ts.length - 1].focus(); };
+  document.getElementById('rCancel').onclick = () => goBack();
+  document.getElementById('rSave').onclick = async () => {
+    const list = [...$l.querySelectorAll('.redit')].map(r => ({ title: r.querySelector('.rt').value.trim(), body: r.querySelector('.rb').value.trim() })).filter(x => x.title || x.body);
+    const miss = list.findIndex(x => !x.title);
+    if (miss >= 0) { toast(`${miss + 1}つ目の項目に見出しを入れてください`); return $l.querySelectorAll('.redit')[miss].querySelector('.rt').focus(); }
+    const b = document.getElementById('rSave'); b.disabled = true; b.textContent = '保存中…';
+    try { await api('saveLessonRules', { course: c, items: list }); toast('保存しました'); goBack(); }
+    catch (e) { fail(e); b.disabled = false; b.textContent = '保存する'; }
+  };
 }
 /** 報告の送り残し（直近2週間）：unsent＝記録はあるが送っていない、failed＝最後の送信が失敗。LINE 未連携の家庭は数えない */
 async function loadReportStatus() {
@@ -2528,6 +2679,7 @@ function confirmSheet(title, text, okLabel, onOk, opts = {}) {
     stage('本人確認をしています…');
     idToken = liff.getIDToken();
     if (!idToken) throw new Error('IDトークンが取得できません（LIFFのScopeに openid が必要です）');
+    if (tokenStale() && reloginForToken()) return;
     await loadHome();
   } catch (e) {
     $view.innerHTML = `<div class="empty">${esc(e.message)}<br><br><small>環境：${esc(location.host)} / LINE内:${typeof liff !== 'undefined' && liff.isInClient ? liff.isInClient() : '不明'}</small></div>`;
@@ -3509,6 +3661,8 @@ function mockTimetable(p, st) {
 }
 /** モック：曜日ごとの定員（「定員の設定」で書き換わる。再読み込みで元に戻る） */
 const mockCaps = { 火: 6, 水: 8, 木: 8, 金: 6, 土: 10, 日: 8 };
+/** モック：授業の進め方（中身は本人があとで文書化する。最初は空） */
+const mockRules = { CA: [], EG: [], updatedAt: {} };
 /** モック：先生の画面から登録した欠席（授業記録・時間割・エモーションリレー・台帳に出す。再読み込みで消える） */
 const mockAbsent = (id, date, time) => (window.__mockAbs || []).some(x => x.studentId === id && x.date === date && x.time === time);
 const mockAbsOf = id => (window.__mockAbs || []).filter(x => x.studentId === id).map((x, i) => ({ id: `Q${i}-${id}`, studentId: id, date: x.date, dateLabel: fmtJa(x.date), time: x.time, status: '未振替', attendStudentId: '', attendStudentName: '', transferDate: '', transferDateLabel: '', transferTime: '', notes: '' }));
@@ -3529,6 +3683,8 @@ function mockAdmin(action, p) {
   ];
   { const r = mockLessons(action, p, st, wait); if (r) return r; }
   if (action === 'timetable') return wait(mockTimetable(p, st));
+  if (action === 'lessonRules') return wait(mockRules);
+  if (action === 'saveLessonRules') { mockRules[p.course] = p.items; const n = new Date(); mockRules.updatedAt[p.course] = `${n.getMonth() + 1}/${n.getDate()} ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; return wait({ code: 'OK' }); }
   if (action === 'saveCapacity') { Object.assign(mockCaps, p.caps); return wait({ code: 'OK' }); }
   if (action === 'home') return wait({ admin: true, name: '先生', students: st, dayRooms: { '火': ['A教室'], '水': ['A教室'], '木': ['A教室'], '金': ['B教室'], '土': ['A教室', 'B教室'], '日': ['A教室'] }, slotOptions: { '火': ['16:00', '17:00'], '水': ['16:30', '17:30'], '木': ['16:30', '17:30'], '金': ['17:30'], '土': ['9:30', '10:30', '11:30', '13:30', '14:30', '15:30', '16:30'], '日': ['9:30', '10:30', '11:30'] }, overview: {
     openTotal: 4, summary: [
