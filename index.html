@@ -295,6 +295,31 @@ const MOCK = window.__MOCK__ === true || /[?&]mock=1/.test(location.search) || (
 // API 層（LIFF → GAS）
 // =============================================================
 let idToken = null;
+// ---------- ID トークンの期限切れ対策（2026-12-18） ----------
+// PC などブラウザで開くと、LIFF はログイン時の ID トークンを端末に残し、期限（約1時間）が切れても getIDToken() がそのまま返す。
+// そのままサーバーに送ると「IDトークンの検証に失敗しました」になるため、期限が近い・切れたときはログインし直して新しいトークンを取る。
+const RELOGIN_KEY = 'relogin.at';
+function tokenExpMs() { try { const d = liff.getDecodedIDToken(); return d && d.exp ? d.exp * 1000 : 0; } catch (e) { return 0; } }
+/** 期限切れ（または5分以内に切れる）か */
+function tokenStale() {
+  if (MOCK || typeof liff === 'undefined' || !idToken) return false;
+  const t = liff.getIDToken(); if (t) idToken = t;   // LINE アプリ内では開き直すと新しくなっていることがある
+  const exp = tokenExpMs();
+  return !!exp && exp < Date.now() + 5 * 60000;
+}
+/** ログインし直す（ページを移動する）。1分以内に一度やり直していたら、繰り返さずに false を返す */
+function reloginForToken() {
+  let last = 0;
+  try { last = +window.sessionStorage.getItem(RELOGIN_KEY) || 0; } catch (e) { /* 保存できない環境 */ }
+  if (Date.now() - last < 60000) return false;
+  try { window.sessionStorage.setItem(RELOGIN_KEY, String(Date.now())); } catch (e) { /* 保存できない環境 */ }
+  $view.innerHTML = '<div class="loading">ログインの有効期限が切れたため、LINEにログインし直しています…</div>';
+  if (liff.isInClient && liff.isInClient()) { location.reload(); return true; }   // LINE アプリ内は開き直せば新しいトークンになる
+  try { liff.logout(); } catch (e) { /* ログアウトできなくてもログインへ進む */ }
+  liff.login({ redirectUri: location.href });
+  return true;
+}
+const isTokenError = e => /IDトークンの検証に失敗/.test(String(e && e.message));
 /** 一定時間で終わらない処理をエラーにする（どこで止まったか画面に出すため） */
 function withTimeout(promise, ms, label) {
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(label)), ms))]);
@@ -317,6 +342,8 @@ const hms = d => d.toTimeString().slice(0, 8);   // Apps Script は起動直後�
 const READ_ACTIONS = ['curriculumText', 'egCurriculum', 'home', 'dayRoster', 'candidates', 'transferDates', 'availability', 'ledgerOf', 'adminOverview', 'adminStudents', 'previewHome', 'integrity', 'enrollOptions', 'planMove', 'planEnroll', 'planWithdraw', 'planDropSlot'];
 async function api(action, params = {}) {
   if (MOCK) return mockApi(action, params);
+  // 送る前に期限を確かめ、切れていればログインし直す（移動するので、この呼び出しは終わらせない）
+  if (tokenStale() && reloginForToken()) return new Promise(() => {});
   const body = { action, params, idToken };
   if (window.google && google.script && google.script.run) {
     return new Promise((res, rej) => google.script.run
@@ -330,6 +357,8 @@ async function api(action, params = {}) {
     try {
       return await callServer(action, body, isRead ? READ_TRY_MS : API_TIMEOUT_MS);
     } catch (e) {
+      // サーバーでトークンが通らなかったとき（処理はされていない）は、ログインし直す
+      if (isTokenError(e) && typeof liff !== 'undefined' && reloginForToken()) return new Promise(() => {});
       const transient = /^(TIMEOUT|BAD_RESPONSE|NETWORK):/.test(e.message);
       if (!transient) throw e;
       // 書き込みは、サーバーでは処理が済んでいて結果だけ受け取れなかった可能性がある。やり直さず「確認してください」にする
@@ -1988,6 +2017,7 @@ function confirmSheet(title, text, okLabel, onOk, opts = {}) {
     stage('本人確認をしています…');
     idToken = liff.getIDToken();
     if (!idToken) throw new Error('IDトークンが取得できません（LIFFのScopeに openid が必要です）');
+    if (tokenStale() && reloginForToken()) return;
     await loadHome();
   } catch (e) {
     $view.innerHTML = `<div class="empty">${esc(e.message)}<br><br><small>環境：${esc(location.host)} / LINE内:${typeof liff !== 'undefined' && liff.isInClient ? liff.isInClient() : '不明'}</small></div>`;
